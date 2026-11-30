@@ -20,10 +20,31 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  const props={userId:'demo',email:'demo@test.invalid',profile,demo:true,onExit:()=>{},onProfileUpdate:()=>{}};
  const ledger=()=>JSON.parse(w.localStorage.getItem('hisabivo.demo.ledger.v1'));const plan=()=>JSON.parse(w.localStorage.getItem('hisabivo.demo.planning.v1'));
  let mounted=render(React.createElement(Workspace,props));
- const nav=async(name:string)=>user.click(within(screen.getByRole('navigation',{name:'Workspace navigation'})).getByRole('button',{name,exact:true}));
+ const nav=async(name:string)=>{
+  const navigation=within(screen.getByRole('navigation',{name:'Workspace navigation'}));
+  if(!navigation.queryByRole('button',{name,exact:true}))await user.click(navigation.getByRole('button',{name:'More',exact:true}));
+  await user.click(navigation.getByRole('button',{name,exact:true}));
+ };
  try{
- await waitFor(()=>assert.equal(mounted.container.querySelector('.tl-total-income>strong')?.textContent,'Rs 100,000'));
- const balancePanel=within(screen.getByRole('region',{name:'Current money balances'}));await waitFor(()=>assert.equal(balancePanel.getAllByText('Rs 94,000.00',{exact:true}).length,2));assert.ok(balancePanel.getByText('Unassigned balance',{exact:true}));assert.equal(balancePanel.getAllByText('Not set up',{exact:true}).length,3);
+ await waitFor(()=>assert.equal(mounted.container.querySelector('.ws-stat-income>strong')?.textContent,'Rs 100,000'));
+ const navigation=within(screen.getByRole('navigation',{name:'Workspace navigation'}));
+ assert.equal(navigation.queryByRole('button',{name:'Cash forecast',exact:true}),null);
+ assert.equal(navigation.getByRole('button',{name:'More',exact:true}).getAttribute('aria-expanded'),'false');
+ assert.deepEqual(Array.from(mounted.container.querySelector('.dashboard-overview')!.children).map((element:any)=>element.className),['money-balances mb-compact','dashboard-month','tl-list tl-compact','plan-card coming-up']);
+ assert.equal(mounted.container.querySelectorAll('.tl-table tbody tr').length,5);
+ assert.equal(mounted.container.querySelector('.tl-month-totals'),null);
+ assert.equal(screen.queryByRole('button',{name:'Quick entry',exact:true}),null);
+ assert.equal(mounted.container.querySelector('.oc-dashboard'),null);
+ const comingUp=within(screen.getByRole('region',{name:'Coming up'}));
+ await comingUp.findByText('QA School fee',{exact:true});assert.ok(comingUp.getByText('QA Ali',{exact:true}));
+ // Historical monthly totals must never change today's balance.
+ const balanceBefore=mounted.container.querySelector('.mb-total strong')?.textContent;
+ await user.click(screen.getByRole('button',{name:'Previous month',exact:true}));
+ assert.equal(mounted.container.querySelector('.ws-stat-income>strong')?.textContent,'Rs 0');
+ assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balanceBefore);
+ await user.click(screen.getByRole('button',{name:'Next month',exact:true}));
+ const balancePanel=within(screen.getByRole('region',{name:'Current money balances'}));await user.click(balancePanel.getByText('Balance details',{exact:true}));await waitFor(()=>assert.equal(balancePanel.getAllByText('Rs 94,000.00',{exact:true}).length,2));assert.ok(balancePanel.getByText('Unassigned balance',{exact:true}));assert.equal(balancePanel.getAllByText('Not set up',{exact:true}).length,3);
+ await nav('Transactions');
  const pkDay=require('../lib/transaction-filters').pakistanToday();
  const daily=within(screen.getByRole('region',{name:"Today's spending"}));assert.ok(daily.getByText(pkDay===current?'Rs 2,500':'Rs 0',{exact:true}));
  await user.click(daily.getByRole('button',{name:"View today's expenses",exact:true}));assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'today');assert.equal(mounted.container.querySelector('.tl-total-income>strong')?.textContent,'Rs 0');
@@ -45,9 +66,9 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  const employee=JSON.parse(w.localStorage.getItem('hisabivo.demo.salaries.v1'))[0];assert.equal(employee.name,'QA Employee');assert.equal(mounted.container.querySelector('.salary-stats article:first-child strong')?.textContent,'Rs 64,000');const salaryCount=ledger().entries.filter((e:any)=>e.category==='Payroll').length;await user.click(screen.getByRole('button',{name:'Prepare salary bills',exact:true}));await waitFor(()=>assert.ok(mounted.container.querySelector('.salary-notice')?.textContent.includes('salary bills are ready')));assert.equal(ledger().entries.filter((e:any)=>e.category==='Payroll').length,salaryCount);
  await user.click(screen.getByRole('button',{name:'Record salary payment',exact:true}));d=within(screen.getByRole('dialog'));await user.clear(d.getByLabelText('Payment amount (PKR)',{exact:true}));await user.type(d.getByLabelText('Payment amount (PKR)',{exact:true}),'10000');await user.click(d.getByRole('button',{name:'Record payment',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.equal(mounted.container.querySelector('.salary-stats article:nth-child(2) strong')?.textContent,'Rs 10,000');assert.equal(mounted.container.querySelector('.salary-stats article:nth-child(3) strong')?.textContent,'Rs 54,000');
  await user.click(screen.getByRole('button',{name:'Archive',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Archive employee',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.ok(JSON.parse(w.localStorage.getItem('hisabivo.demo.salaries.v1'))[0].archived_at);assert.equal(ledger().entries.filter((e:any)=>e.category==='Payroll').length,salaryCount);await nav('Transactions');assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 32,500');
- cleanup();mounted=render(React.createElement(Workspace,props));await waitFor(()=>assert.equal(mounted.container.querySelector('.tl-total-income>strong')?.textContent,'Rs 125,000'));assert.equal(ledger().entries.filter((e:any)=>e.description==='QA recurring internet').length,1);assert.equal(plan().occurrences.filter((o:any)=>o.description==='QA Future client'&&o.status==='created').length,1);
+ cleanup();mounted=render(React.createElement(Workspace,props));await waitFor(()=>assert.equal(mounted.container.querySelector('.ws-stat-income>strong')?.textContent,'Rs 125,000'));assert.equal(ledger().entries.filter((e:any)=>e.description==='QA recurring internet').length,1);assert.equal(plan().occurrences.filter((o:any)=>o.description==='QA Future client'&&o.status==='created').length,1);
  // New account forms, transfers, draft review, receipt access and soft-delete recovery are wired through the real workspace.
- await nav('Accounts & transfers');
+ await nav('Accounts');
  for(const [name,balance] of [['QA Wallet','1000'],['QA Bank','0']]){
   await user.click(screen.getByRole('button',{name:'Add account',exact:true}));d=within(screen.getByRole('dialog'));await user.type(d.getByLabelText('Account name',{exact:true}),name);if(name==='QA Bank')await user.selectOptions(d.getByLabelText('Account type',{exact:true}),'bank');await user.clear(d.getByLabelText(/^Starting balance · PKR/));await user.type(d.getByLabelText(/^Starting balance · PKR/),balance);await user.click(d.getByRole('button',{name:'Add account',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));
  }
@@ -55,7 +76,7 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  assert.equal(accounts().accounts.length,2);await user.click(screen.getByRole('button',{name:'Transfer money',exact:true}));d=within(screen.getByRole('dialog'));await user.type(d.getByLabelText('Transfer amount · PKR',{exact:true}),'250');await user.click(d.getByRole('button',{name:'Record transfer',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.equal(accounts().transfers.length,1);assert.equal(ledger().entries.filter((e:any)=>e.type==='income').length,2);
  assert.equal(screen.getByText('Cash in hand',{exact:true}).closest('.mb-group')?.querySelector('strong')?.textContent,'Rs 750.00');assert.equal(screen.getByText('In bank accounts',{exact:true}).closest('.mb-group')?.querySelector('strong')?.textContent,'Rs 250.00');
  await nav('Cash forecast');assert.ok(mounted.container.querySelector('.forecast-workspace'));await nav('Transactions');
- const beforeQuick=ledger().entries.length;await user.click(screen.getByRole('button',{name:'Quick entry',exact:true}));d=within(screen.getByRole('dialog'));await user.type(d.getByLabelText('Write it in your own words',{exact:true}),'Petrol 1500');await user.click(d.getByRole('button',{name:'Preview entry',exact:true}));assert.equal(ledger().entries.length,beforeQuick);await user.click(d.getByRole('button',{name:'Open review form',exact:true}));d=within(screen.getByRole('dialog'));assert.equal((d.getByLabelText(/^Amount/) as HTMLInputElement).value,'1500.00');await user.selectOptions(d.getByLabelText('Money account',{exact:true}),accounts().accounts[0].id);await user.click(d.getByRole('button',{name:'Add expense',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.equal(ledger().entries.length,beforeQuick+1);assert.equal(ledger().entries.at(-1).account_id,accounts().accounts[0].id);
+ const beforeQuick=ledger().entries.length;await user.click(screen.getByRole('button',{name:'Add expense',exact:true}));await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:/^Quick entry/}));d=within(screen.getByRole('dialog'));await user.type(d.getByLabelText('Write it in your own words',{exact:true}),'Petrol 1500');await user.click(d.getByRole('button',{name:'Preview entry',exact:true}));assert.equal(ledger().entries.length,beforeQuick);await user.click(d.getByRole('button',{name:'Open review form',exact:true}));d=within(screen.getByRole('dialog'));assert.equal((d.getByLabelText(/^Amount/) as HTMLInputElement).value,'1500.00');await user.selectOptions(d.getByLabelText('Money account',{exact:true}),accounts().accounts[0].id);await user.click(d.getByRole('button',{name:'Add expense',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.equal(ledger().entries.length,beforeQuick+1);assert.equal(ledger().entries.at(-1).account_id,accounts().accounts[0].id);
  const quickEntry=ledger().entries.at(-1);await user.click(screen.getAllByRole('button',{name:`Receipts for ${quickEntry.description}`,exact:true})[0]);d=within(screen.getByRole('dialog'));assert.ok(d.getByText(/Demo receipts stay in memory/));await user.keyboard('{Escape}');
  await user.click(screen.getAllByRole('button',{name:`Delete ${quickEntry.description}`,exact:true})[0]);d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Delete transaction',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.equal(ledger().entries.length,beforeQuick);
  await nav('Data & recovery');const deleted=within(screen.getByRole('heading',{name:'Deleted records',exact:true}).closest('section'));await user.click(deleted.getByRole('button',{name:'Restore',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Restore record',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));await waitFor(()=>assert.equal(ledger().entries.length,beforeQuick+1));assert.equal(ledger().entries.at(-1).id,quickEntry.id);
@@ -67,5 +88,13 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  await user.click(within(screen.getByRole('group',{name:'Quick expense categories'})).getByRole('button',{name:'Bike & fuel',exact:true}));assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 2,500');assert.equal(mounted.container.querySelectorAll('.tl-table tbody tr').length,2);
  await user.selectOptions(screen.getByLabelText('Transaction date range'),'custom');fireEvent.change(screen.getByLabelText('Start date',{exact:true}),{target:{value:olderDate}});fireEvent.change(screen.getByLabelText('End date',{exact:true}),{target:{value:olderDate}});assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 1,000');assert.equal(mounted.container.querySelectorAll('.tl-table tbody tr').length,1);
  fireEvent.change(screen.getByLabelText('End date',{exact:true}),{target:{value:require('../lib/planning').addDays(olderDate,-1)}});assert.ok(screen.getByRole('alert').textContent.includes('end date'));assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 0');await user.click(screen.getByRole('button',{name:'Clear filters',exact:true}));assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'all');assert.ok(mounted.container.querySelectorAll('.tl-table tbody tr').length>2);
+ // Google authentication stays visibly unavailable on both entry points.
+ cleanup();const AuthScreen=require('../components/auth-screen').default;
+ for(const initialMode of ['login','signup']){
+  render(React.createElement(AuthScreen,{initialMode,onDemo:()=>{}}));
+  const google=screen.getByRole('button',{name:'Continue with Google — Coming soon',exact:true}) as HTMLButtonElement;
+  assert.equal(google.disabled,true);await user.click(google);assert.equal(screen.queryByRole('alert'),null);
+  cleanup();
+ }
  }finally{cleanup();dom.window.close();}
 });

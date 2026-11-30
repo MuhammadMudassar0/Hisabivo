@@ -2,7 +2,9 @@
 
 Income, expenses, Udhar, accounts, and employee salary records in Pakistani rupees. Built with Next.js, React, TypeScript, Tailwind CSS, shadcn/ui, and Supabase.
 
-Hisabivo includes a public product page, email and Google sign-in, onboarding, separate personal/business workspaces, team roles, monthly PDF reports, forecasting, receipts, CSV tools, and workspace recovery. Money is stored as integer paisa. Balances describe the records you enter; there is no bank connection or automatic payment transfer.
+Hisabivo includes a public product page, email sign-in, onboarding, separate personal/business workspaces, team roles, monthly PDF reports, forecasting, receipts, CSV tools, and workspace recovery. Money is stored as integer paisa. Balances describe the records you enter; there is no bank connection or automatic payment transfer.
+
+The dashboard shows today’s recorded balance, three monthly totals, the latest five transactions, and a combined upcoming reminder list. Balance details expand on demand. Charts and income breakdowns are in Reports; additional tools are under More. Dashboard and detailed views share the same balance, transaction, reminder, and month-picker components and financial calculations.
 
 ## Run locally
 
@@ -44,9 +46,9 @@ The setup provisions financial tables, authenticated functions, private receipt 
 
 1. Enable email/password sign-in under Supabase Authentication. Email confirmation is supported; users confirm their email, return to the app, and complete onboarding.
 2. Set Authentication → URL Configuration → Site URL to the deployed app origin. Add the app's `/dashboard/`, `/login/`, and `/reset-password/` URLs to Redirect URLs. Include the exact local or LAN origins and ports you use in development.
-3. For Google sign-in, create a Google Cloud OAuth web client. Configure its authorized JavaScript origins and the callback URL shown by Supabase's Google provider, normally `https://<project-ref>.supabase.co/auth/v1/callback`. Store the client ID and secret in Supabase's Google provider settings, enable the provider, and configure the Google consent screen/test users as needed.
+Google sign-in is disabled and marked **Coming soon** on login and signup. Use email and password to sign in. Enabling the Google provider in Supabase alone does not enable the button in the app.
 
-A publishable key alone cannot enable Google OAuth. See the official [Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [redirect URL guide](https://supabase.com/docs/guides/auth/redirect-urls).
+For future Google OAuth setup, see the official [Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [redirect URL guide](https://supabase.com/docs/guides/auth/redirect-urls).
 
 Onboarding stores display name, personal/business purpose, business name, referral source/details, and chosen goals. Profile records remain private to their signed-in user. Workspace financial access is enforced in the database, including authenticated functions and Storage policies; hiding a button is not the access boundary.
 

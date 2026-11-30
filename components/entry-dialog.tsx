@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState, type FormEvent } from "react";
-import { Check, ChevronDown, Clock3, LoaderCircle, Minus, Plus } from "lucide-react";
+import { Check, ChevronDown, Clock3, LoaderCircle, Minus, Plus, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -15,7 +15,7 @@ import "@/app/expense-status.css";
 export function Select({ children, className = "", ...props }: React.ComponentProps<"select">) {
   return <div className={`select-wrap ${className}`}><select {...props}>{children}</select><ChevronDown size={16} /></div>;
 }
-export default function EntryDialog({ entry, initialType, categories, onClose, onSave, onAddCategory, onExpectedIncome, accounts = [], draft }: { accounts?: Account[]; draft?: Partial<EntryInput>; entry?: Transaction; initialType: EntryType; categories: Category[]; onClose: () => void; onSave: (input: EntryInput, id?: string) => Promise<void>; onAddCategory?: (name: string, type: EntryType) => Promise<Category>; onExpectedIncome?: (input:EntryInput)=>Promise<void> }) {
+export default function EntryDialog({ entry, initialType, categories, onClose, onSave, onAddCategory, onExpectedIncome, onQuickEntry, accounts = [], draft }: { accounts?: Account[]; draft?: Partial<EntryInput>; entry?: Transaction; initialType: EntryType; categories: Category[]; onClose: () => void; onSave: (input: EntryInput, id?: string) => Promise<void>; onAddCategory?: (name: string, type: EntryType) => Promise<Category>; onExpectedIncome?: (input:EntryInput)=>Promise<void>; onQuickEntry?: () => void }) {
   const { t, locale } = useLocale();
   const seed = entry ? undefined : draft;
   const [accountId, setAccountId] = useState(entry?.account_id || "");
@@ -57,7 +57,8 @@ export default function EntryDialog({ entry, initialType, categories, onClose, o
     finally { pending.current = false; setBusy(false); }
   }
   return <Dialog open onOpenChange={open => { if (!open && !pending.current) onClose(); }}><DialogContent onEscapeKeyDown={event => { if (pending.current) event.preventDefault(); }} onPointerDownOutside={event => { if (pending.current) event.preventDefault(); }}>
-    <div className="modal-icon"><Plus size={22} /></div><DialogTitle className="dialog-title">{entry ? t("Edit transaction", "اندراج میں تبدیلی") : t("A little entry. A clearer picture.", "ایک چھوٹا اندراج، واضح حساب۔")}</DialogTitle><DialogDescription className="dialog-description">{entry ? t("Update the details in your ledger.", "اپنے حساب کے اندراج کی تفصیل بدلیں۔") : t("Log your income, a paid expense, or a cost you’re expecting.", "آمدنی، ادا شدہ خرچ یا آنے والا خرچ درج کریں۔")}</DialogDescription>
+    <div className="modal-icon"><Plus size={22} /></div><DialogTitle className="dialog-title">{entry ? t("Edit transaction", "اندراج میں تبدیلی") : type === "income" ? t("Add income", "آمدنی درج کریں") : t("Add expense", "خرچ درج کریں")}</DialogTitle><DialogDescription className="dialog-description">{entry ? t("Update the details in your ledger.", "اپنے حساب کے اندراج کی تفصیل بدلیں۔") : t("Enter the amount and what it was for.", "رقم اور اس کی تفصیل درج کریں۔")}</DialogDescription>
+    {!entry && !draft && onQuickEntry && <Button variant="outline" className="entry-quick-button" onClick={onQuickEntry} disabled={busy}><Sparkles size={16} />{t("Quick entry", "فوری اندراج")}<span>{t("Try “Petrol 1500”", "مثلاً “Petrol 1500”")}</span></Button>}
     <form onSubmit={submit} className="entry-form"><fieldset disabled={busy} className="form-fieldset">
       <div className="type-toggle"><button type="button" aria-pressed={type === "expense"} className={type === "expense" ? "active expense" : ""} onClick={() => chooseType("expense")}><Minus size={16} />{t("Expense", "خرچ")}</button><button type="button" aria-pressed={type === "income"} className={type === "income" ? "active income" : ""} disabled={tracked} onClick={() => chooseType("income")}><Plus size={16} />{t("Income", "آمدنی")}</button></div>
       {type === "expense" && !tracked && <div className="es-form-status"><span>{t("Payment status", "ادائیگی کی حالت")}</span><div role="group" aria-label={t("Expense payment status", "خرچ کی ادائیگی کی حالت")}><button type="button" aria-pressed={expenseStatus === "paid"} className={expenseStatus === "paid" ? "es-selected es-paid-choice" : ""} onClick={() => setExpenseStatus("paid")}><Check size={17} /><span>{t("Paid", "ادا شدہ")}<small>{t("Already spent", "رقم ادا ہو چکی")}</small></span></button><button type="button" aria-pressed={expenseStatus === "expected"} className={expenseStatus === "expected" ? "es-selected es-expected-choice" : ""} onClick={() => setExpenseStatus("expected")}><Clock3 size={17} /><span>{t("Expected", "متوقع")}<small>{t("Not paid yet", "ابھی ادا نہیں کیا")}</small></span></button></div><p>{expenseStatus === "expected" ? t("Keep this planned cost in view, then record full or partial payments. Only money actually paid counts as spending.", "اس متوقع خرچ کو محفوظ رکھیں، پھر مکمل یا جزوی ادائیگی درج کریں۔ صرف ادا شدہ رقم خرچ میں شمار ہو گی۔") : t("This expense counts as money spent on its paid date.", "یہ خرچ ادائیگی کی تاریخ پر شمار ہو گا۔")}</p></div>}
