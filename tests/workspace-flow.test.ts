@@ -30,13 +30,16 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  const navigation=within(screen.getByRole('navigation',{name:'Workspace navigation'}));
  assert.equal(navigation.queryByRole('button',{name:'Cash forecast',exact:true}),null);
  assert.equal(navigation.getByRole('button',{name:'More',exact:true}).getAttribute('aria-expanded'),'false');
- assert.deepEqual(Array.from(mounted.container.querySelector('.dashboard-overview')!.children).map((element:any)=>element.className),['money-balances mb-compact','dashboard-month','tl-list tl-compact','plan-card coming-up']);
+ const urgent=within(await screen.findByRole('region',{name:/^Needs attention/}));
+ assert.ok(urgent.getByText('QA School fee',{exact:true}));assert.ok(urgent.getByText('QA Ali',{exact:true}));
+ assert.equal(mounted.container.querySelector('.dashboard-overview')!.children[1].classList.contains('dashboard-urgent'),true);
+ assert.ok(screen.getByRole('region',{name:'Make this dashboard yours'}));
  assert.equal(mounted.container.querySelectorAll('.tl-table tbody tr').length,5);
  assert.equal(mounted.container.querySelector('.tl-month-totals'),null);
  assert.equal(screen.queryByRole('button',{name:'Quick entry',exact:true}),null);
  assert.equal(mounted.container.querySelector('.oc-dashboard'),null);
  const comingUp=within(screen.getByRole('region',{name:'Coming up'}));
- await comingUp.findByText('QA School fee',{exact:true});assert.ok(comingUp.getByText('QA Ali',{exact:true}));
+ assert.equal(comingUp.queryByText('QA School fee',{exact:true}),null);assert.equal(comingUp.queryByText('QA Ali',{exact:true}),null);
  // Historical monthly totals must never change today's balance.
  const balanceBefore=mounted.container.querySelector('.mb-total strong')?.textContent;
  await user.click(screen.getByRole('button',{name:'Previous month',exact:true}));
@@ -88,6 +91,38 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  await user.click(within(screen.getByRole('group',{name:'Quick expense categories'})).getByRole('button',{name:'Bike & fuel',exact:true}));assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 2,500');assert.equal(mounted.container.querySelectorAll('.tl-table tbody tr').length,2);
  await user.selectOptions(screen.getByLabelText('Transaction date range'),'custom');fireEvent.change(screen.getByLabelText('Start date',{exact:true}),{target:{value:olderDate}});fireEvent.change(screen.getByLabelText('End date',{exact:true}),{target:{value:olderDate}});assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 1,000');assert.equal(mounted.container.querySelectorAll('.tl-table tbody tr').length,1);
  fireEvent.change(screen.getByLabelText('End date',{exact:true}),{target:{value:require('../lib/planning').addDays(olderDate,-1)}});assert.ok(screen.getByRole('alert').textContent.includes('end date'));assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 0');await user.click(screen.getByRole('button',{name:'Clear filters',exact:true}));assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'all');assert.ok(mounted.container.querySelectorAll('.tl-table tbody tr').length>2);
+ // New users can complete both setup tasks without creating a separate setup state.
+ cleanup();w.localStorage.clear();
+ w.localStorage.setItem('hisabivo.demo.ledger.v1',JSON.stringify({entries:[],categories:[]}));
+ w.localStorage.setItem('hisabivo.demo.planning.v1',JSON.stringify({schedules:[],occurrences:[],states:[]}));
+ w.localStorage.setItem('hisabivo.demo.udhar.v1',JSON.stringify({loans:[],payments:[]}));
+ w.localStorage.setItem('hisabivo.demo.salaries.v1','[]');
+ mounted=render(React.createElement(Workspace,props));
+ const setup=within(await screen.findByRole('region',{name:'Make this dashboard yours'}));
+ assert.ok(setup.getByText('0 of 2 complete',{exact:true}));assert.equal(screen.queryByRole('region',{name:/^Needs attention/}),null);
+ await user.click(setup.getByRole('button',{name:'Set up accounts',exact:true}));
+ await user.click(await screen.findByRole('button',{name:'Add account',exact:true}));d=within(screen.getByRole('dialog'));
+ await user.type(d.getByLabelText('Account name',{exact:true}),'Starter cash');assert.equal((d.getByLabelText(/^Starting balance · PKR/) as HTMLInputElement).value,'0');
+ await user.click(d.getByRole('button',{name:'Add account',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));
+ await nav('Dashboard');assert.ok(screen.getByText('1 of 2 complete',{exact:true}));
+ await user.click(screen.getByRole('button',{name:'Add your first entry',exact:true}));d=within(screen.getByRole('dialog'));
+ await user.type(d.getByLabelText(/^Amount/),'100');await user.type(d.getByLabelText('Description',{exact:true}),'First purchase');
+ await user.selectOptions(d.getByLabelText('Money account',{exact:true}),JSON.parse(w.localStorage.getItem('hisabivo.demo.accounts.v1:demo-personal')).accounts[0].id);
+ await user.click(d.getByRole('button',{name:'Add expense',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));
+ assert.equal(screen.queryByRole('region',{name:'Make this dashboard yours'}),null);assert.equal(ledger().entries.length,1);
+ // The same details and actions work from recent records, with no duplicate financial calculations.
+ await user.click(screen.getAllByRole('button',{name:'View details for First purchase',exact:true})[0]);d=within(screen.getByRole('dialog'));
+ assert.ok(d.getByRole('heading',{name:'Transaction details',exact:true}));assert.ok(d.getByText('Starter cash',{exact:true}));assert.ok(d.getByText('−Rs 100.00',{exact:true}));
+ await user.click(d.getByRole('button',{name:'Edit First purchase',exact:true}));d=within(screen.getByRole('dialog'));
+ assert.equal((d.getByLabelText('Description',{exact:true}) as HTMLInputElement).value,'First purchase');await user.click(d.getByRole('button',{name:'Cancel',exact:true}));
+ await user.click(screen.getAllByRole('button',{name:'View details for First purchase',exact:true})[0]);d=within(screen.getByRole('dialog'));
+ await user.click(d.getByRole('button',{name:'Receipts for First purchase',exact:true}));d=within(screen.getByRole('dialog'));assert.ok(d.getByText(/Demo receipts stay in memory/));await user.keyboard('{Escape}');assert.equal(ledger().entries.length,1);
+ // Read-only users can inspect details while financial changes remain disabled.
+ cleanup();mounted=render(React.createElement(Workspace,{...props,readOnly:true}));
+ await user.click((await screen.findAllByRole('button',{name:'View details for First purchase',exact:true}))[0]);d=within(screen.getByRole('dialog'));
+ assert.equal((d.getByRole('button',{name:'Edit First purchase',exact:true}) as HTMLButtonElement).disabled,true);
+ assert.equal((d.getByRole('button',{name:'Delete First purchase',exact:true}) as HTMLButtonElement).disabled,true);
+ assert.equal(screen.queryByRole('region',{name:'Make this dashboard yours'}),null);await user.keyboard('{Escape}');
  // Google authentication stays visibly unavailable on both entry points.
  cleanup();const AuthScreen=require('../components/auth-screen').default;
  for(const initialMode of ['login','signup']){

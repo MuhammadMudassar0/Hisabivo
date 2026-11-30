@@ -4,7 +4,7 @@ Income, expenses, Udhar, accounts, and employee salary records in Pakistani rupe
 
 Hisabivo includes a public product page, email sign-in, onboarding, separate personal/business workspaces, team roles, monthly PDF reports, forecasting, receipts, CSV tools, and workspace recovery. Money is stored as integer paisa. Balances describe the records you enter; there is no bank connection or automatic payment transfer.
 
-The dashboard shows today’s recorded balance, three monthly totals, the latest five transactions, and a combined upcoming reminder list. Balance details expand on demand. Charts and income breakdowns are in Reports; additional tools are under More. Dashboard and detailed views share the same balance, transaction, reminder, and month-picker components and financial calculations.
+The dashboard shows today’s recorded balance, three monthly totals, the latest five transactions, and separate urgent and upcoming reminders. Due-today and overdue items appear below the balance. New users get a setup checklist that disappears after adding an account with its starting balance and recording a transaction. Select a transaction to open its details, receipts, editing, or payment history. Balance details expand on demand. Charts and income breakdowns are in Reports; additional tools are under More. Dashboard and detailed views share the same balance, transaction display/action, reminder, and month-picker components and financial calculations.
 
 ## Run locally
 

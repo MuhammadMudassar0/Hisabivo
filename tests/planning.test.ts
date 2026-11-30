@@ -27,3 +27,15 @@ test('reminders exclude fully paid bills and settled Udhar, include remaining in
 test('PDF records installment cash once and separates expected income and unpaid bill remainder',()=>{
  const partial=normalizeEntry({...bill,payments:[installment('p','2026-11-22',700000)]});const income:Occurrence={...rule,id:'income',schedule_id:'rule',scheduled_date:'2026-11-28',status:'expected',transaction_id:null};const pdf=createMonthlyPdf([partial],'2026-11','Test',false,undefined,[income]).output();assert.ok(pdf.includes('Expected income - not received'));assert.ok(pdf.includes('Rs 13,000.00'));assert.ok(pdf.includes('Rs 7,000.00'));
 });
+
+test('dashboard priority separates due and overdue reminders from later items without restoring snoozed or dismissed items',()=>{
+ const asOf='2026-11-30';
+ const reminders=buildReminders(
+  [{...bill,id:'overdue',date:'2026-11-29'},{...bill,id:'later',date:'2026-12-02'},{...bill,id:'dismissed',date:asOf},{...bill,id:'snoozed',date:asOf}],
+  [],[],[{id:'receipt',schedule_id:'rule',scheduled_date:asOf,type:'income',description:'Client receipt',category:'Freelance',amount_paisa:100000,payment_method:'Cash',notes:'',status:'expected',transaction_id:null,created_at:asOf}],asOf
+ );
+ const states=[{reminder_id:'bill:dismissed',dismissed:true,snoozed_until:null},{reminder_id:'bill:snoozed',dismissed:false,snoozed_until:'2026-12-01'}];
+ assert.deepEqual(visibleReminders(reminders,states,asOf,'urgent').map(item=>item.id),['bill:overdue','income:receipt']);
+ assert.deepEqual(visibleReminders(reminders,states,asOf,'upcoming').map(item=>item.id),['bill:later']);
+ assert.deepEqual(new Set([...visibleReminders(reminders,states,asOf,'urgent'),...visibleReminders(reminders,states,asOf,'upcoming')].map(item=>item.id)),new Set(visibleReminders(reminders,states,asOf).map(item=>item.id)));
+});

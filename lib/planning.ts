@@ -34,7 +34,14 @@ export function buildReminders(entries:Transaction[],loans:UdharLoan[],payments:
  const income=occurrences.filter(o=>o.type==='income'&&o.status==='expected'&&o.scheduled_date<=until).map(o=>({id:`income:${o.id}`,kind:'income' as const,title:o.description,description:o.category,date:o.scheduled_date,amount_paisa:o.amount_paisa,direction:'receive' as const,targetId:o.id}));
  return [...bills,...debt,...income].map(r=>{const occurrence=occurrences.find(o=>o.id===r.targetId||o.transaction_id===r.targetId);const rule=schedules.find(s=>s.id===occurrence?.schedule_id);return {...r,notify_date:addDays(r.date,-(rule?.reminder_days??3))};}).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
 }
-export function visibleReminders(reminders:Reminder[],states:ReminderState[],asOf:string){return reminders.filter(r=>{const state=states.find(s=>s.reminder_id===r.id);return !state?.dismissed&&(!state?.snoozed_until||state.snoozed_until<=asOf);});}
+export type ReminderPriority = "all" | "urgent" | "upcoming";
+export function visibleReminders(reminders:Reminder[],states:ReminderState[],asOf:string,priority:ReminderPriority="all"){
+ return reminders.filter(r=>{
+  const state=states.find(s=>s.reminder_id===r.id);
+  const visible=!state?.dismissed&&(!state?.snoozed_until||state.snoozed_until<=asOf);
+  return visible&&(priority==="all"||(priority==="urgent"?r.date<=asOf:r.date>asOf));
+ });
+}
 export function calendarReminder(reminder:Reminder){
  const escape=(s:string)=>s.replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Hisabivo//Reminders//EN','BEGIN:VEVENT',`UID:${reminder.id.replace(/:/g,'-')}@hisabivo`,`DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')}`,`DTSTART;VALUE=DATE:${reminder.date.replace(/-/g,'')}`,`DTEND;VALUE=DATE:${addDays(reminder.date,1).replace(/-/g,'')}`,`SUMMARY:${escape(reminder.title)}`,`DESCRIPTION:${escape(reminder.description+' — '+reminder.direction+' PKR '+(reminder.amount_paisa/100).toFixed(2))}`,'BEGIN:VALARM','TRIGGER:-PT9H','ACTION:DISPLAY',`DESCRIPTION:${escape(reminder.title)}`,'END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n');

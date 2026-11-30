@@ -23,6 +23,9 @@ import '@/app/recovery.css';
 import { Calculator } from "lucide-react";
 import PakistanTax, { PakistanTaxProvider } from "./pakistan-tax";
 import TransactionList from "./transaction-list";
+import TransactionDetailsDialog from "./transaction-details-dialog";
+import DashboardSetup from "./dashboard-setup";
+import { usePakistanDate } from "./use-pakistan-date";
 import TodaySpending from "./today-spending";
 import MoneyBalances from "./money-balances";
 import type {DatePreset,TransactionTypeFilter} from "@/lib/transaction-filters";
@@ -85,6 +88,7 @@ function WorkspaceContent({ actorId,workspace,team,readOnly=false,userId, email,
   const navigationItems = navigation.map(item => ({ ...item, name: t(item.name, item.urdu) }));
   const workspaceId=workspace?.id||'demo-personal';
   const [quickOpen,setQuickOpen]=useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [receiptEntry,setReceiptEntry]=useState<Transaction|null>(null);
   const [udharDraft,setUdharDraft]=useState<UdharDraft|undefined>();
   const ledgerFetchVersion=useRef(0);
@@ -121,9 +125,9 @@ function WorkspaceContent({ actorId,workspace,team,readOnly=false,userId, email,
   const extras=useSalaryExtras(userId,demo,salaries.employees,entries,setEntries,reloadLedger,readOnly);
   const salaryBills=useMemo(()=>planning.occurrences.flatMap(o=>{const employee=salaries.employees.find(e=>e.schedule_id===o.schedule_id),entry=entries.find(e=>e.id===o.transaction_id);return employee&&entry?[{employeeId:employee.id,entry}]:[];}),[planning.occurrences,salaries.employees,entries]);
   useEffect(()=>{extras.captureStatements(salaryBills);},[salaryBills,extras.captureStatements,extras.ready]);
-  const [reminderToday,setReminderToday]=useState(today());
-  useEffect(()=>{const timer=window.setInterval(()=>setReminderToday(today()),60000);return()=>window.clearInterval(timer);},[]);
+  const reminderToday = usePakistanDate();
   const reminders=useMemo(()=>buildReminders(entries,udhar.loans,udhar.payments,planning.occurrences,reminderToday,7,planning.schedules),[entries,udhar.loans,udhar.payments,planning.occurrences,planning.schedules,reminderToday]);
+  const urgentReminderCount=visibleReminders(reminders,planning.states,reminderToday,"urgent").length;
   const activeReminderCount=visibleReminders(reminders,planning.states,reminderToday).length;
   const categories = useMemo(() => [...defaultCategories, ...customCategories], [customCategories]);
   const summary = useMemo(() => {const base=cashSummary(entries,udhar.loans,udhar.payments,month);const bounds=accountPeriodSummary(accounts.accounts,accountCashMovements(entries,udhar.loans,udhar.payments,accounts.transfers),`${month}-01`,addDays(`${shiftMonth(month,1)}-01`,-1));return {...base,opening:bounds.opening,closing:bounds.closing,startingAdjustments:bounds.startingAdjustments};}, [entries,udhar.loans,udhar.payments,month,accounts.accounts,accounts.transfers]);
@@ -255,7 +259,8 @@ function WorkspaceContent({ actorId,workspace,team,readOnly=false,userId, email,
     try { await onExit(); }
     catch (err) { setNotice(errorText(err)); setExitBusy(false); }
   }
-  const transactionTable = <TransactionList key={view === "overview" ? "recent" : `full:${transactionStart.revision}`} entries={entries} month={month} initialPeriod={transactionStart.period} initialType={transactionStart.type} compact={view === "overview"} loading={loading} canWrite={canWrite} onEdit={entry => setEditor({ type: entry.type, entry })} onDelete={entry => { setDeleting(entry); setModalError(""); }} onViewAll={() => navigate("transactions")} onMarkPaid={entry => setPayingExpense(entry)} onReceipts={setReceiptEntry} />;
+  const detailEntry = entries.find(entry => entry.id === detailId && !entry.deleted_at);
+  const transactionTable = <TransactionList onView={entry => setDetailId(entry.id)} key={view === "overview" ? "recent" : `full:${transactionStart.revision}`} entries={entries} month={month} initialPeriod={transactionStart.period} initialType={transactionStart.type} compact={view === "overview"} loading={loading} canWrite={canWrite} onEdit={entry => setEditor({ type: entry.type, entry })} onDelete={entry => { setDeleting(entry); setModalError(""); }} onViewAll={() => navigate("transactions")} onMarkPaid={entry => setPayingExpense(entry)} onReceipts={setReceiptEntry} />;
 
   const periodPicker = <MonthPicker month={month} onChange={setMonth} loading={loading} count={summary.rows.length} />;
 
@@ -263,6 +268,8 @@ function WorkspaceContent({ actorId,workspace,team,readOnly=false,userId, email,
 
       {view === "overview" && <div className="dashboard-overview">
         <MoneyBalances compact accounts={accounts.accounts} transfers={accounts.transfers} entries={entries} loans={udhar.loans} payments={udhar.payments} loading={!ready || !accounts.ready || !udhar.ready} error={accounts.error || udhar.error} onManage={() => navigate("accounts")} onRetry={() => { accounts.retry(); udhar.retry(); setRetry(value => value + 1); }} />
+        {urgentReminderCount > 0 && <ReminderCenter compact priority="urgent" notificationSource={false} reminders={reminders} states={planning.states} scopeKey={workspaceId} canWrite={!readOnly && planning.ready && !planning.busy} onState={planning.reminder} asOf={reminderToday} onAction={openReminder} onViewAll={() => navigate("reminders")} />}
+        {!readOnly && ready && accounts.ready && <DashboardSetup hasAccount={accounts.accounts.length > 0} hasEntry={entries.some(entry => !entry.deleted_at)} canWrite={canWrite && !accounts.busy} onAccounts={() => navigate("accounts")} onEntry={() => setEditor({type:"expense"})} />}
         <section className="dashboard-month" aria-label={t("Monthly summary", "ماہانہ خلاصہ")}>
           {periodPicker}
           <div className="ws-stats">
@@ -272,7 +279,7 @@ function WorkspaceContent({ actorId,workspace,team,readOnly=false,userId, email,
           </div>
         </section>
         {transactionTable}
-        <ReminderCenter compact reminders={reminders} states={planning.states} scopeKey={workspaceId} canWrite={!readOnly && planning.ready && !planning.busy} onState={planning.reminder} asOf={reminderToday} loading={loading || planning.loading || udhar.loading} warning={planning.error || udhar.error} onAction={openReminder} onViewAll={() => navigate("reminders")} />
+        <ReminderCenter compact priority="upcoming" reminders={reminders} states={planning.states} scopeKey={workspaceId} canWrite={!readOnly && planning.ready && !planning.busy} onState={planning.reminder} asOf={reminderToday} loading={loading || planning.loading || udhar.loading} warning={planning.error || udhar.error} onAction={openReminder} onViewAll={() => navigate("reminders")} />
       </div>}
       {view==='accounts'&&<AccountsWorkspace accounts={accounts.accounts} transfers={accounts.transfers} entries={entries} loans={udhar.loans} payments={udhar.payments} loading={accounts.loading||loading||udhar.loading} error={accounts.error||udhar.error} canWrite={canWrite&&accounts.ready&&!accounts.busy} onSave={accounts.saveAccount} onArchive={accounts.archiveAccount} onTransfer={accounts.saveTransfer} onRetry={accounts.retry}/>}
       {view==='forecast'&&<ForecastWorkspace accounts={accounts.accounts} transfers={accounts.transfers} entries={entries} loans={udhar.loans} payments={udhar.payments} schedules={planning.schedules} occurrences={planning.occurrences} loading={loading||accounts.loading||udhar.loading||planning.loading} error={accounts.error||udhar.error||planning.error}/>}
@@ -289,6 +296,7 @@ function WorkspaceContent({ actorId,workspace,team,readOnly=false,userId, email,
       {view === "udhar" && <UdharWorkspace key={udharDraft?JSON.stringify(udharDraft):udharFocus||"udhar"} initialLoanId={udharFocus} loans={udhar.loans} payments={udhar.payments} loading={udhar.loading} error={udhar.error} accounts={accounts.accounts} initialDraft={udharDraft} canWrite={!readOnly && udhar.ready && !udhar.busy && !mutationBusy} onRetry={udhar.retry} onSaveLoan={udhar.saveLoan} onDeleteLoan={udhar.removeLoan} onSavePayment={udhar.savePayment} onDeletePayment={udhar.removePayment} />}
       {view === "settings" && <div className="ws-settings-grid"><section className="ws-card"><div className="ws-section-header"><div><h2>Your profile</h2><p>A little context helps make this space useful.</p></div><div className="ws-avatar ws-large-avatar">{profile.display_name.slice(0, 1).toUpperCase()}</div></div><dl className="ws-profile-details"><div><dt>Name</dt><dd>{profile.display_name}</dd></div><div><dt>Email</dt><dd>{demo ? "Demo workspace · no account" : email}</dd></div><div><dt>Using Hisabivo for</dt><dd>{purposeName}</dd></div>{profile.business_name && <div><dt>Business name</dt><dd>{profile.business_name}</dd></div>}<div><dt>Heard about us through</dt><dd>{referralSources.find(s => s.id === profile.referral_source)?.name || "—"}{profile.referral_details ? ` · ${profile.referral_details}` : ""}</dd></div><div><dt>Currency</dt><dd>PKR — Pakistani rupee</dd></div></dl>{!demo && <Button asChild variant="outline"><Link href="/onboarding/?edit=1"><Pencil />Edit profile & goals</Link></Button>}</section><div className="ws-settings-stack"><section className="ws-card"><div className="ws-section-header"><div><h2>Your goals</h2><p>What you’d like to work toward.</p></div><TrendingUp size={20} /></div><div className="ws-goal-tags">{profile.goals.map(g => <span key={g}><Check size={15} />{goals.find(goal => goal.id === g)?.name || g}</span>)}</div></section><section className="ws-card ws-privacy-card"><ShieldCheck size={25} /><h2>{demo ? "Just a look around" : "Your records belong to you"}</h2><p>{demo ? "This workspace contains sample records and any demo changes you make in this browser. Nothing here is copied to your real account." : "Your profile stays private. Financial records belong to the selected workspace and are visible only to its owner and invited accountant. Staff can see only their own proposals. PDF reports are generated on your device."}</p>{demo ? <Button variant="outline" onClick={() => { setClearDemo(true); setModalError(""); }}><Trash2 />Clear demo records</Button> : <Button variant="outline" onClick={exit} disabled={exitBusy || mutationBusy || udhar.busy}><LogOut />Sign out</Button>}</section></div></div>}
       </>}<footer className="ws-footer"><span>hisabivo<span>.</span> <span>A little clearer, every day.</span></span><span><ShieldCheck size={14} />{demo ? "Demo data · stored in this browser" : "Your private money space"}</span></footer></main></div>
+      {detailEntry && <TransactionDetailsDialog entry={detailEntry} accounts={accounts.accounts} accountsReady={accounts.ready} canWrite={canWrite} onClose={() => setDetailId(null)} onEdit={entry => setEditor({type:entry.type,entry})} onDelete={entry => { setDeleting(entry); setModalError(""); }} onReceipts={setReceiptEntry} onMarkPaid={setPayingExpense} />}
       {quickOpen&&<QuickEntryDialog ownerId={userId} workspaceId={workspaceId} demo={demo} readOnly={readOnly} categories={categories} onClose={()=>setQuickOpen(false)} onDraft={(draft,intent)=>{setQuickOpen(false);if(intent?.kind==='udhar_given'||intent?.kind==='udhar_taken'){setUdharDraft({direction:intent.kind==='udhar_given'?'given':'taken',person:intent.person,amount_paisa:draft.amount_paisa,date:draft.date,notes:draft.notes});navigate('udhar');}else setEditor({type:draft.type||'expense',draft});}}/>}
       {receiptEntry&&<Dialog open onOpenChange={o=>{if(!o)setReceiptEntry(null);}}><DialogContent><DialogTitle className="dialog-title">{t('Transaction receipts','لین دین کی رسیدیں')}</DialogTitle><DialogDescription className="dialog-description">{receiptEntry.description}</DialogDescription><ReceiptAttachments entryId={receiptEntry.id} ownerId={userId} workspaceId={workspaceId} demo={demo} readOnly={readOnly}/></DialogContent></Dialog>}
       {notice && <div className="ws-toast" role="status"><Check size={18} /><span>{notice}</span><button type="button" aria-label="Dismiss notification" onClick={() => setNotice("")}><X size={16} /></button></div>}
