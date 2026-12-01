@@ -91,6 +91,27 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  await user.click(within(screen.getByRole('group',{name:'Quick expense categories'})).getByRole('button',{name:'Bike & fuel',exact:true}));assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 2,500');assert.equal(mounted.container.querySelectorAll('.tl-table tbody tr').length,2);
  await user.selectOptions(screen.getByLabelText('Transaction date range'),'custom');fireEvent.change(screen.getByLabelText('Start date',{exact:true}),{target:{value:olderDate}});fireEvent.change(screen.getByLabelText('End date',{exact:true}),{target:{value:olderDate}});assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 1,000');assert.equal(mounted.container.querySelectorAll('.tl-table tbody tr').length,1);
  fireEvent.change(screen.getByLabelText('End date',{exact:true}),{target:{value:require('../lib/planning').addDays(olderDate,-1)}});assert.ok(screen.getByRole('alert').textContent.includes('end date'));assert.equal(mounted.container.querySelector('.tl-total-expense>strong')?.textContent,'Rs 0');await user.click(screen.getByRole('button',{name:'Clear filters',exact:true}));assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'all');assert.ok(mounted.container.querySelectorAll('.tl-table tbody tr').length>2);
+ // A calendar rollover keeps the last recorded month open; history remains reachable.
+ cleanup();w.localStorage.clear();
+ const previousMonth=require('../lib/ledger').shiftMonth(current.slice(0,7),-1),previousDate=previousMonth+'-28';
+ const historicalEntry={...base,id:'last-month-fuel',type:'expense',description:'Last month fuel',date:previousDate,paid_date:previousDate,expense_status:'paid',amount_paisa:120000};
+ w.localStorage.setItem('hisabivo.demo.ledger.v1',JSON.stringify({entries:[historicalEntry],categories:[]}));
+ w.localStorage.setItem('hisabivo.demo.planning.v1',JSON.stringify({schedules:[],occurrences:[],states:[]}));w.localStorage.setItem('hisabivo.demo.udhar.v1',JSON.stringify({loans:[],payments:[]}));w.localStorage.setItem('hisabivo.demo.salaries.v1','[]');
+ mounted=render(React.createElement(Workspace,props));
+ await waitFor(()=>assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,previousMonth));
+ await waitFor(()=>assert.equal(mounted.container.querySelector('.ws-stat-expense>strong')?.textContent,'Rs 1,200'));
+ const beforeClose=JSON.stringify(ledger().entries),balance=mounted.container.querySelector('.mb-total strong')?.textContent;
+ // Explicit month shortcuts and a complete-history link never lose old entries.
+ await user.click(screen.getByRole('button',{name:'This month',exact:true}));assert.equal(mounted.container.querySelector('.ws-stat-expense>strong')?.textContent,'Rs 0');
+ await user.click(screen.getByRole('button',{name:'View all transactions',exact:true}));assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'all');assert.ok(mounted.container.querySelector('.tl-table')?.textContent?.includes('Last month fuel'));
+ await nav('Dashboard');await user.click(screen.getByRole('button',{name:'Last month',exact:true}));await user.click(screen.getByRole('button',{name:'View all',exact:true}));
+ assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'month');assert.equal((screen.getByLabelText('Transaction month') as HTMLInputElement).value,previousMonth);
+ await nav('Dashboard');await user.click(screen.getByRole('button',{name:'Close month',exact:true}));d=within(screen.getByRole('dialog'));
+ assert.ok(d.getByText('Balance carried forward',{exact:true}));await user.click(d.getByRole('button',{name:'Confirm close month',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));
+ assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,current.slice(0,7));assert.equal(JSON.stringify(ledger().entries),beforeClose);assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balance);
+ await user.click(screen.getByRole('button',{name:'Last month',exact:true}));assert.ok(screen.getByRole('button',{name:'Reopen month',exact:true}));
+ await user.click(screen.getByRole('button',{name:'Reopen month',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Reopen month',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.ok(screen.getByRole('button',{name:'Close month',exact:true}));
+ cleanup();mounted=render(React.createElement(Workspace,props));await waitFor(()=>assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,previousMonth));assert.equal(JSON.stringify(ledger().entries),beforeClose);
  // New users can complete both setup tasks without creating a separate setup state.
  cleanup();w.localStorage.clear();
  w.localStorage.setItem('hisabivo.demo.ledger.v1',JSON.stringify({entries:[],categories:[]}));

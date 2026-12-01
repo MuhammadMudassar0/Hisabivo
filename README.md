@@ -6,6 +6,16 @@ Hisabivo includes a public product page, email sign-in, onboarding, separate per
 
 The dashboard shows today’s recorded balance, three monthly totals, the latest five transactions, and separate urgent and upcoming reminders. Due-today and overdue items appear below the balance. New users get a setup checklist that disappears after adding an account with its starting balance and recording a transaction. Select a transaction to open its details, receipts, editing, or payment history. Balance details expand on demand. Charts and income breakdowns are in Reports; additional tools are under More. Dashboard and detailed views share the same balance, transaction display/action, reminder, and month-picker components and financial calculations.
 
+## Month history and closing
+
+Use **Last month**, **This month**, or the month picker to view any month. **View all** keeps the selected month when opening Transactions; the empty-month history link opens all records.
+
+The dashboard stays on the workspace’s open month until its owner reviews and closes it. Initial setup starts with the latest month containing actual cash records, or the current month for an empty ledger. Closing advances one month and carries the recorded closing balance forward through the existing account calculations. A salary received on 30 November stays November income; the unspent balance becomes December’s opening balance. Closing creates no income, expense, or transfer, and does not change transaction dates. Expected income and unpaid bills remain tracked separately.
+
+Owners can reopen the most recently closed month. Closing marks a review; it does not lock past entries. Corrections recalculate reports and balances. Open-month settings and closure history are scoped to the workspace, persist across devices, and are read-only for accountants. They are workspace review settings and are not part of the financial JSON backup.
+
+For existing deployments, apply [`public/setup-month-closing.sql`](public/setup-month-closing.sql) after the complete workspace setup. New installs include it at the end of [`public/setup-suite.sql`](public/setup-suite.sql). Missing setup shows an unavailable state while transaction history remains usable. Demo closing uses separate browser storage and never updates a real workspace.
+
 ## Run locally
 
 Use **Node.js 24**, as specified by `.nvmrc` and `package.json`.

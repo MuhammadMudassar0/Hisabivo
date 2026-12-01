@@ -182,3 +182,24 @@
   .transaction-details .td-actions { flex-direction: row; justify-content: flex-start; gap: 8px; }
   .transaction-details .td-actions button { width: auto; }
 }
+
+.ws-month-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-month-shortcuts button { min-height: 44px; padding: 8px 12px; border: 1px solid #dae5de; border-radius: 8px; background: #fff; color: #476653; font-size: .875rem; }
+.ws-month-shortcuts button:hover { background: #f0f7f3; }
+.ws-month-shortcuts button[aria-pressed=true] { background: #e6f2eb; color: #1c6047; border-color: #b9d6c5; font-weight: 600; }
+.ws-period-picker input::-webkit-calendar-picker-indicator { opacity: 1; position: static; pointer-events: auto; cursor: pointer; }
+
+.month-closing { display: flex; justify-content: space-between; align-items: center; gap: 18px; border: 1px solid #dbe6df; border-radius: 12px; background: #fff; padding: 16px 18px; margin-bottom: 16px; }
+.mc-status { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.mc-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 9px; background: #edf4ef; color: #3a7050; }
+.mc-status strong { display: block; font-size: .9375rem; font-weight: 600; color: #33513f; }
+.mc-status p, .mc-help { margin: 5px 0 0; color: #617365; font-size: .875rem; line-height: 1.7; }
+.mc-controls { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+.mc-controls button { min-height: 44px; }
+.mc-review { margin: 0; }
+.mc-review > div { display: flex; justify-content: space-between; gap: 18px; padding: 12px 0; border-bottom: 1px solid #e2ebe5; }
+.mc-review dt { color: #5e7264; font-size: .875rem; }
+.mc-review dd { margin: 0; font-size: 1rem; font-weight: 550; text-align: end; }
+.mc-review > div:last-child { margin-top: 4px; font-weight: 600; color: #235e42; }
+.mc-help { margin-top: 15px; }
+@media(max-width:900px) { .month-closing { flex-wrap: wrap; }.mc-controls { flex-shrink: 1; }.mc-controls button { white-space: normal; text-align: start; height: auto; } }

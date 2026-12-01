@@ -154,3 +154,12 @@ input { font-weight: 400; }
 .google-button:disabled { opacity: 1; color: #6b746f; background: #f4f6f5; border-color: #e1e6e3; cursor: not-allowed; pointer-events: auto; }
 .google-coming-soon { font-size: .75rem; font-weight: 550; padding: 3px 7px; background: #e6ebe8; color: #536459; border-radius: 5px; margin-inline-start: auto; }
 @media (max-width: 360px) { .google-button { padding-inline: 12px; gap: 7px; } }
+
+.founder-credit { display: inline-flex; align-items: baseline; gap: 4px; flex-wrap: wrap; font-size: .8125rem; color: #63766b; }
+.founder-credit strong { font-weight: 550; color: #355a46; }
+.founder-profile { display: flex; align-items: center; gap: 20px; padding: 24px; margin-bottom: 30px; border: 1px solid #dce9e0; border-radius: 16px; background: #f2f8f4; scroll-margin-top: 24px; }
+.founder-monogram { display: grid; place-items: center; flex-shrink: 0; width: 64px; height: 64px; border-radius: 16px; background: #153e35; color: #e9f7ee; font-size: 1.25rem; font-weight: 600; }
+.lp-root .founder-profile h2 { margin: 0 0 5px; font-size: .875rem; color: #597a66; font-weight: 500; }
+.founder-profile .founder-name { margin: 0; font-size: 1.375rem; color: #254e39; font-weight: 600; line-height: 1.4; }
+.founder-profile .founder-role { margin: 5px 0 0; font-size: .9375rem; color: #5b7565; }
+@media(max-width:400px) { .founder-profile { padding: 18px; gap: 14px; }.founder-monogram { width: 48px; height: 48px; border-radius: 12px; }.founder-profile .founder-name { font-size: 1.125rem; } }
