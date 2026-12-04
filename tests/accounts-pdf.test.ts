@@ -19,7 +19,7 @@ test("account PDF reconciles snapshots once, Udhar, transfer neutrality and per-
  assert.match(report[0],/Rs 8,200.00/);assert.match(report[0],/Rs 5,000.00/);
  const movements=report.find(page=>page.includes("Cash movement details"))!;
  assert.match(movements,/Starting balance: Bank/);assert.match(movements,/\(account\)/);assert.match(movements,/Rs 8,200.00/);assert.doesNotMatch(movements,/ATM MOVEMENT ONLY/);
- const accountPage=report.find(page=>page.includes("Money accounts at month end"))!;assert.match(accountPage,/Rs 7,200.00/);assert.match(accountPage,/Unassigned/);
+ const accountPage=report.find(page=>page.includes("Money accounts at period end"))!;assert.match(accountPage,/Rs 7,200.00/);assert.match(accountPage,/Unassigned/);
  const transferPage=report.find(page=>page.includes("Account transfers"))!;assert.match(transferPage,/ATM MOVEMENT ONLY/);assert.match(transferPage,/Rs 200.00/);
  const december=pages(createMonthlyPdf(rows,"2026-12","owner@example.com",false,udhar,[],{accounts,transfers}));assert.match(december[0],/Rs 8,200.00/);assert.doesNotMatch(december.find(page=>page.includes("Cash movement details"))!,/Starting balance: Bank account/);
 });
@@ -27,7 +27,7 @@ test("cash PDF excludes advance application credits and soft-deleted entries",()
  const bill={...entry("Salary balance","expense",30000,"2026-11-30",null),payment_tracking:true,payments:[{id:"cash-payment",expense_id:"bill",amount_paisa:10000,date:"2026-11-25",payment_method:"Cash" as const,notes:"Cash installment",account_id:null,created_at:"2026-11-25T12:00:00Z"},{id:"credit",expense_id:"bill",advance_id:"advance",amount_paisa:10000,date:"2026-11-25",payment_method:"Cash" as const,notes:"CREDIT APPLICATION MUST NOT BE CASH",account_id:null,created_at:"2026-11-25T12:00:00Z"}]};
  const rows=[entry("Income","income",100000,"2026-11-01",null),entry("Advance issued","expense",10000,"2026-11-20",null),bill,{...entry("REMOVED ENTRY","expense",999999,"2026-11-25",null),deleted_at:"2026-11-26T12:00:00Z"}];
  const report=pages(createMonthlyPdf(rows,"2026-11","owner",false,undefined,[],{accounts:[],transfers:[]}));
- assert.match(report[0],/Rs 800.00/);const cash=report.find(page=>page.includes("Transaction details"))!;assert.doesNotMatch(cash,/CREDIT APPLICATION/);assert.equal((cash.match(/Advance issued/g)||[]).length,1);assert.doesNotMatch(report.join("\n"),/REMOVED ENTRY/);assert.match(report.find(page=>page.includes("Expected expenses - unpaid at month end"))!,/Rs 100.00/);
+ assert.match(report[0],/Rs 800.00/);const cash=report.find(page=>page.includes("Transaction details"))!;assert.doesNotMatch(cash,/CREDIT APPLICATION/);assert.equal((cash.match(/Advance issued/g)||[]).length,1);assert.doesNotMatch(report.join("\n"),/REMOVED ENTRY/);assert.match(report.find(page=>page.includes("Expected expenses - unpaid at period end"))!,/Rs 100.00/);
 });
 test("Urdu PDF requires embedded fonts and uses them for all text and table cells",()=>{
  const rows=[{...entry("علی کی تنخواہ","income",250000,"2026-11-01",null),category:"آمدنی",notes:"ماہانہ آمدنی کا ریکارڈ"}];
