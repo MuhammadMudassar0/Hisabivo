@@ -13,7 +13,7 @@ test("PDF keeps expected bills separate from cash movements and paid spending", 
   const doc = createMonthlyPdf(rows, "2026-11", "test@example.com", false);
   const content = pages(doc);
   const cash = content.find(page => page.includes("Transaction details"));
-  const expected = content.find(page => page.includes("Expected expenses - unpaid at month end"));
+  const expected = content.find(page => page.includes("Expected expenses - unpaid at period end"));
   assert.ok(cash && expected);
   assert.match(cash, /Paid November expense/);
   assert.doesNotMatch(cash, /Planned rent only/);
@@ -27,10 +27,10 @@ test("a November bill paid in December is counted once in December and pending i
   const november = pages(createMonthlyPdf(rows, "2026-11", "test@example.com", false));
   assert.match(november[0], /Rs 10,000.00/);
   assert.doesNotMatch(november.find(page => page.includes("Transaction details"))!, /Bill paid in December/);
-  assert.match(november.find(page => page.includes("Expected expenses - unpaid at month end"))!, /Bill paid in December/);
+  assert.match(november.find(page => page.includes("Expected expenses - unpaid at period end"))!, /Bill paid in December/);
   const december = pages(createMonthlyPdf(rows, "2026-12", "test@example.com", false));
   assert.match(december.find(page => page.includes("Transaction details"))!, /Bill paid in December/);
   assert.match(december.find(page => page.includes("Transaction details"))!, /3 Dec 2026/);
-  assert.equal(december.filter(page => page.includes("Expected expenses - unpaid at month end")).length, 0);
+  assert.equal(december.filter(page => page.includes("Expected expenses - unpaid at period end")).length, 0);
   assert.match(december[0], /Rs 5,000.00/);
 });

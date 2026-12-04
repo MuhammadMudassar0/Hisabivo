@@ -1,6 +1,7 @@
+import { periodRange, periodLabel } from "./reporting-period";
 import { jsPDF, type TextOptionsLight } from "jspdf";
 import autoTable, { type UserOptions } from "jspdf-autotable";
-import { categoryTotals, dateLabel, isCashEntry, money, monthLabel, monthSummary, pendingExpenses, expenseRemaining, monthEnd, shiftMonth, transactionDate, type Transaction } from "./ledger";
+import { categoryTotals, dateLabel, money, monthSummary, pendingExpenses, expenseRemaining, transactionDate, type Transaction } from "./ledger";
 import { cashSummary, loanPaid, loanRemaining, udharSummary, type UdharLoan, type UdharPayment } from "./udhar";
 
 import type { Occurrence } from "./planning";
@@ -11,17 +12,20 @@ export type UdharReportData = { loans: UdharLoan[]; payments: UdharPayment[] };
 
 export type AccountReportData = { accounts: Account[]; transfers: AccountTransfer[] };
 
-export function createMonthlyPdf(entries: Transaction[], month: string, owner: string, demo: boolean, udhar?: UdharReportData, expectedIncome?: Occurrence[], accountReport?: AccountReportData, fonts?: PdfFontData) {
+export function createMonthlyPdf(entries: Transaction[], month: string, owner: string, demo: boolean, udhar?: UdharReportData, expectedIncome?: Occurrence[], accountReport?: AccountReportData, fonts?: PdfFontData, startDay = 1) {
+  const range = periodRange(month,startDay);
+  const inPeriod = (date: string) => date>=range.start && date<=range.end;
+  const label = periodLabel(month,startDay);
   entries = entries.filter(entry => !entry.deleted_at);
   if (udhar) udhar = { loans: udhar.loans.filter(loan => !loan.deleted_at), payments: udhar.payments.filter(payment => !payment.deleted_at) };
   const hasUrdu = reportHasUrdu(entries, owner, udhar, expectedIncome, accountReport);
   if (hasUrdu && !fonts) throw new Error("Urdu text needs an embedded PDF font. Use downloadMonthlyPdf or pass PdfFontData to createMonthlyPdf.");
-  const summary = udhar ? cashSummary(entries, udhar.loans, udhar.payments, month) : monthSummary(entries, month);
+  const summary = udhar ? cashSummary(entries, udhar.loans, udhar.payments, month,startDay) : monthSummary(entries, month,startDay);
   const movements = accountReport ? accountCashMovements(entries, udhar?.loans || [], udhar?.payments || [], accountReport.transfers) : [];
-  const accountPeriod = accountReport ? accountPeriodSummary(accountReport.accounts, movements, `${month}-01`, monthEnd(month)) : null;
+  const accountPeriod = accountReport ? accountPeriodSummary(accountReport.accounts, movements, range.start, range.end) : null;
   if (accountPeriod) { summary.opening = accountPeriod.opening; summary.closing = accountPeriod.closing; }
-  const pending = pendingExpenses(entries, month);
-  const pendingIncome=(expectedIncome||[]).filter(o=>o.type === "income" && o.scheduled_date<=monthEnd(month) && o.status!=="skipped" && (o.status==="expected" || Boolean(o.transaction_id && entries.find(e=>e.id===o.transaction_id && e.date>monthEnd(month)))));
+  const pending = pendingExpenses(entries, month,startDay);
+  const pendingIncome=(expectedIncome||[]).filter(o=>o.type === "income" && o.scheduled_date<=range.end && o.status!=="skipped" && (o.status==="expected" || Boolean(o.transaction_id && entries.find(e=>e.id===o.transaction_id && e.date>range.end))));
   const doc = new jsPDF();
   if (fonts) embedFont(doc, fonts.regular, fonts.bold);
   const font = fonts ? PDF_FONT_FAMILY : "helvetica";
@@ -91,7 +95,7 @@ export function createMonthlyPdf(entries: Transaction[], month: string, owner: s
   doc.setFontSize(23);
   write("Hisabivo", 16, 19, {}, true);
   doc.setFontSize(11);
-  write(`Monthly statement  |  ${monthLabel(month)}`, 16, 29);
+  write(`Period statement  |  ${label}`, 16, 29);
   doc.setTextColor(110, 120, 115);
   doc.setFontSize(8.5);
   const metaLines = doc.splitTextToSize(demo ? `DEMO REPORT - browser data, may include sample entries  |  PKR  |  Generated ${new Date().toLocaleString("en-GB")}` : `Account: ${owner}  |  PKR  |  Generated ${new Date().toLocaleString("en-GB")}`, 178);
@@ -109,9 +113,9 @@ export function createMonthlyPdf(entries: Transaction[], month: string, owner: s
   const cardGap = 6, cardW = (178 - cardGap * 2) / 3, cardH = 30;
   const incomeCount = summary.cashRows.filter(e => e.type === "income").length;
   const expenseCount = summary.cashRows.filter(e => e.type === "expense").length;
-  statCard(16, cardY, cardW, cardH, "Income received", money(summary.income, true), `${incomeCount} ${incomeCount === 1 ? "entry" : "entries"} this month`, incomeColor, incomeTint);
-  statCard(16 + cardW + cardGap, cardY, cardW, cardH, "Expenses paid", money(summary.expense, true), `${expenseCount} ${expenseCount === 1 ? "entry" : "entries"} this month`, expenseColor, expenseTint);
-  statCard(16 + (cardW + cardGap) * 2, cardY, cardW, cardH, "Net this month", money(summary.net, true), summary.net >= 0 ? "Income minus expenses" : "Expenses exceed income", netColor, netTint);
+  statCard(16, cardY, cardW, cardH, "Income received", money(summary.income, true), `${incomeCount} ${incomeCount === 1 ? "entry" : "entries"} this period`, incomeColor, incomeTint);
+  statCard(16 + cardW + cardGap, cardY, cardW, cardH, "Expenses paid", money(summary.expense, true), `${expenseCount} ${expenseCount === 1 ? "entry" : "entries"} this period`, expenseColor, expenseTint);
+  statCard(16 + (cardW + cardGap) * 2, cardY, cardW, cardH, "Net this period", money(summary.net, true), summary.net >= 0 ? "Income minus expenses" : "Expenses exceed income", netColor, netTint);
 
   const balLabel = udhar || accountReport ? "recorded cash" : "income/expense balance";
   const balY = cardY + cardH + 8;
@@ -124,7 +128,7 @@ export function createMonthlyPdf(entries: Transaction[], month: string, owner: s
     y += 9;
   }
   if (udhar) {
-    const cash = cashSummary(entries, udhar.loans, udhar.payments, month);
+    const cash = cashSummary(entries, udhar.loans, udhar.payments, month,startDay);
     statStrip(16, y, 178, [{ label: "Udhar cash received", value: money(cash.loanIn, true) }, { label: "Udhar cash paid", value: money(cash.loanOut, true) }, { label: "Total cash change", value: money(cash.cashNet, true) }], neutralColor, neutralTint);
     y += 18 + 10;
   }
@@ -141,13 +145,13 @@ export function createMonthlyPdf(entries: Transaction[], month: string, owner: s
   doc.setFontSize(16);
   write(udhar ? "Cash movement details" : "Transaction details", 16, 22);
   doc.setFontSize(10);
-  write(monthLabel(month), 16, 30);
+  write(label, 16, 30);
   let activities: { date: string; created_at: string; description: string; notes: string; category: string; method: string; incoming: boolean; amount: number }[] = summary.cashRows.map(entry => ({ date: transactionDate(entry), created_at: entry.created_at, description: entry.description, notes: entry.notes, category: entry.category, method: entry.payment_method, incoming: entry.type === "income", amount: entry.amount_paisa }));
   if (udhar) {
-    for (const loan of udhar.loans.filter(row => row.date.slice(0, 7) === month)) {
+    for (const loan of udhar.loans.filter(row => inPeriod(row.date))) {
       activities.push({ date: loan.date, created_at: loan.created_at, description: `${loan.person} - ${loan.direction === "given" ? "Udhar given" : "Udhar taken"}`, notes: loan.notes, category: loan.direction === "given" ? "Udhar given" : "Udhar taken", method: loan.payment_method, incoming: loan.direction === "taken", amount: loan.amount_paisa });
     }
-    for (const payment of udhar.payments.filter(row => row.date.slice(0, 7) === month)) {
+    for (const payment of udhar.payments.filter(row => inPeriod(row.date))) {
       const loan = udhar.loans.find(row => row.id === payment.loan_id);
       if (!loan) continue;
       activities.push({ date: payment.date, created_at: payment.created_at, description: `${loan.person} - repayment`, notes: payment.notes, category: loan.direction === "given" ? "Udhar returned to you" : "Udhar repaid by you", method: payment.payment_method, incoming: loan.direction === "given", amount: payment.amount_paisa });
@@ -162,11 +166,11 @@ export function createMonthlyPdf(entries: Transaction[], month: string, owner: s
     }
     for (const loan of udhar?.loans || []) metadata.set(`loan:${loan.id}`, { created_at: loan.created_at, notes: loan.notes, category: loan.direction === "given" ? "Udhar given" : "Udhar taken", method: loan.payment_method });
     for (const payment of udhar?.payments || []) metadata.set(`loan-payment:${payment.id}`, { created_at: payment.created_at, notes: payment.notes, category: "Udhar repayment", method: payment.payment_method });
-    activities = movements.filter(movement => movement.kind !== "transfer" && movement.date.slice(0, 7) === month && (!movement.account_id || !byAccount.has(movement.account_id) || movement.date >= byAccount.get(movement.account_id)!.opening_date)).map(movement => {
+    activities = movements.filter(movement => movement.kind !== "transfer" && inPeriod(movement.date) && (!movement.account_id || !byAccount.has(movement.account_id) || movement.date >= byAccount.get(movement.account_id)!.opening_date)).map(movement => {
       const meta = metadata.get(movement.id);
       return { date: movement.date, created_at: meta?.created_at || `${movement.date}T12:00:00Z`, description: movement.description, notes: meta?.notes || "", category: meta?.category || movement.kind, method: `${meta?.method || ""} | Account: ${movement.account_id ? byAccount.get(movement.account_id)?.name || "Unavailable" : "Unassigned"}`, incoming: movement.signed_paisa > 0, amount: Math.abs(movement.signed_paisa) };
     });
-    for (const account of accountReport.accounts.filter(account => account.opening_date.slice(0, 7) === month)) activities.push({ date: account.opening_date, created_at: `${account.opening_date}T00:00:00Z`, description: `Starting balance: ${account.name}`, notes: "Existing cash introduced once. This is not income or an expense.", category: "Starting recorded cash", method: account.name, incoming: account.opening_balance_paisa >= 0, amount: Math.abs(account.opening_balance_paisa) });
+    for (const account of accountReport.accounts.filter(account => inPeriod(account.opening_date))) activities.push({ date: account.opening_date, created_at: `${account.opening_date}T00:00:00Z`, description: `Starting balance: ${account.name}`, notes: "Existing cash introduced once. This is not income or an expense.", category: "Starting recorded cash", method: account.name, incoming: account.opening_balance_paisa >= 0, amount: Math.abs(account.opening_balance_paisa) });
   }
   const ordered = activities.sort((a, b) => a.date.localeCompare(b.date) || ((a.category === "Starting recorded cash" ? 0 : 1) - (b.category === "Starting recorded cash" ? 0 : 1)) || a.created_at.localeCompare(b.created_at) || a.description.localeCompare(b.description));
   let balance = summary.opening;
@@ -176,18 +180,18 @@ export function createMonthlyPdf(entries: Transaction[], month: string, owner: s
     body: ordered.length ? ordered.map(e => {
       balance += e.incoming ? e.amount : -e.amount;
       return [dateLabel(e.date), `${e.description}${e.notes ? `\n${e.notes}` : ""}`, `${e.category}\n${e.method}`, e.incoming ? money(e.amount, true) : "-", !e.incoming ? money(e.amount, true) : "-", money(balance, true)];
-    }) : [[{ content: "No transactions recorded for this month.", colSpan: 6, styles: { halign: "center" } }]],
+    }) : [[{ content: "No transactions recorded for this period.", colSpan: 6, styles: { halign: "center" } }]],
     headStyles: { fillColor: green }, styles: { fontSize: 8, cellPadding: 3, overflow: "linebreak" },
     columnStyles: { 0: { cellWidth: 23 }, 1: { cellWidth: 42 }, 2: { cellWidth: 34 }, 3: { halign: "right", textColor: incomeColor }, 4: { halign: "right", textColor: expenseColor }, 5: { halign: "right", fontStyle: "bold" } },
     margin: { left: 16, right: 16, bottom: 20 },
   });
   if (accountReport) {
-    doc.addPage(); doc.setFontSize(16); write("Money accounts at month end", 16, 22);
-    doc.setFontSize(10); write(`${monthLabel(month)} | Assigned accounts and Unassigned`, 16, 32);
-    const balances = accountBalances(accountReport.accounts, movements, monthEnd(month));
-    const includedAccounts = accountReport.accounts.filter(account => account.opening_date <= monthEnd(month));
-    table({ startY: 40, head: [["Account", "Type / status", "Starting balance", "Starting date", "At month end"]], body: [...includedAccounts.map(account => [account.name, `${account.kind}${account.archived ? " / archived" : ""}`, money(account.opening_balance_paisa, true), dateLabel(account.opening_date), money(balances.get(account.id) || 0, true)]), ["Unassigned", "No account selected", "-", "-", money(balances.get(UNASSIGNED_ACCOUNT) || 0, true)]], headStyles: { fillColor: green }, styles: { fontSize: 8, cellPadding: 3 }, margin: { left: 16, right: 16, bottom: 20 } });
-    const monthTransfers = accountReport.transfers.filter(transfer => transfer.date.slice(0, 7) === month).sort((a,b)=>a.date.localeCompare(b.date)||a.created_at.localeCompare(b.created_at));
+    doc.addPage(); doc.setFontSize(16); write("Money accounts at period end", 16, 22);
+    doc.setFontSize(10); write(`${label} | Assigned accounts and Unassigned`, 16, 32);
+    const balances = accountBalances(accountReport.accounts, movements, range.end);
+    const includedAccounts = accountReport.accounts.filter(account => account.opening_date <= range.end);
+    table({ startY: 40, head: [["Account", "Type / status", "Starting balance", "Starting date", "At period end"]], body: [...includedAccounts.map(account => [account.name, `${account.kind}${account.archived ? " / archived" : ""}`, money(account.opening_balance_paisa, true), dateLabel(account.opening_date), money(balances.get(account.id) || 0, true)]), ["Unassigned", "No account selected", "-", "-", money(balances.get(UNASSIGNED_ACCOUNT) || 0, true)]], headStyles: { fillColor: green }, styles: { fontSize: 8, cellPadding: 3 }, margin: { left: 16, right: 16, bottom: 20 } });
+    const monthTransfers = accountReport.transfers.filter(transfer => inPeriod(transfer.date)).sort((a,b)=>a.date.localeCompare(b.date)||a.created_at.localeCompare(b.created_at));
     if (monthTransfers.length) {
       doc.addPage(); doc.setFontSize(16); write("Account transfers", 16, 22); doc.setFontSize(10); write("Internal movements only - not income or expenses. Total recorded cash is unchanged.", 16, 32);
       const name = (id: string) => accountReport.accounts.find(account => account.id === id)?.name || "Unavailable account";
@@ -195,27 +199,26 @@ export function createMonthlyPdf(entries: Transaction[], month: string, owner: s
     }
   }
   if (pending.length) {
-    doc.addPage(); doc.setFontSize(16); write("Expected expenses - unpaid at month end", 16, 22);
-    doc.setFontSize(10); write(`${monthLabel(month)} | Planned amounts are not cash payments.`, 16, 32);
-    table({ startY: 40, head: [["Expected date", "Description / notes", "Category", "Planned amount (PKR)"]], body: pending.map(entry => [dateLabel(entry.date), `${entry.description}${entry.notes ? `\n${entry.notes}` : ""}`, entry.category, money(expenseRemaining(entry,monthEnd(month)), true)]), headStyles: { fillColor: green }, styles: { fontSize: 9, cellPadding: 3 }, columnStyles: { 3: { halign: "right" } }, margin: { left: 16, right: 16, bottom: 20 } });
+    doc.addPage(); doc.setFontSize(16); write("Expected expenses - unpaid at period end", 16, 22);
+    doc.setFontSize(10); write(`${label} | Planned amounts are not cash payments.`, 16, 32);
+    table({ startY: 40, head: [["Expected date", "Description / notes", "Category", "Planned amount (PKR)"]], body: pending.map(entry => [dateLabel(entry.date), `${entry.description}${entry.notes ? `\n${entry.notes}` : ""}`, entry.category, money(expenseRemaining(entry,range.end), true)]), headStyles: { fillColor: green }, styles: { fontSize: 9, cellPadding: 3 }, columnStyles: { 3: { halign: "right" } }, margin: { left: 16, right: 16, bottom: 20 } });
   }
   if (udhar) {
-    const endExclusive = `${shiftMonth(month, 1)}-01`;
-    const asOfLoans = udhar.loans.filter(loan => loan.date < endExclusive);
-    const asOfPayments = udhar.payments.filter(payment => payment.date < endExclusive);
+    const asOfLoans = udhar.loans.filter(loan => loan.date <= range.end);
+    const asOfPayments = udhar.payments.filter(payment => payment.date <= range.end);
     const activeLoans = asOfLoans.filter(loan => loanRemaining(loan, asOfPayments) > 0);
     const outstanding = udharSummary(asOfLoans, asOfPayments);
     if (asOfLoans.length) {
-      doc.addPage(); doc.setFontSize(16); write("Udhar outstanding at month end", 16, 22);
-      doc.setFontSize(10); write(`${monthLabel(month)} | To receive: ${money(outstanding.toReceive, true)} | To repay: ${money(outstanding.toPay, true)}`, 16, 32);
-      table({ startY: 40, head: [["Person", "Udhar type", "Original amount", "Repaid to date", "Outstanding", "Expected return"]], body: activeLoans.length ? activeLoans.map(loan => [loan.person, loan.direction === "given" ? "Given - to receive" : "Taken - to repay", money(loan.amount_paisa, true), money(loanPaid(loan.id, asOfPayments), true), money(loanRemaining(loan, asOfPayments), true), loan.due_date ? dateLabel(loan.due_date) : "Not set"]) : [[{ content: "All Udhar recorded by this month end is settled.", colSpan: 6, styles: { halign: "center" } }]], headStyles: { fillColor: green }, styles: { fontSize: 8, cellPadding: 3 }, margin: { left: 16, right: 16, bottom: 20 } });
+      doc.addPage(); doc.setFontSize(16); write("Udhar outstanding at period end", 16, 22);
+      doc.setFontSize(10); write(`${label} | To receive: ${money(outstanding.toReceive, true)} | To repay: ${money(outstanding.toPay, true)}`, 16, 32);
+      table({ startY: 40, head: [["Person", "Udhar type", "Original amount", "Repaid to date", "Outstanding", "Expected return"]], body: activeLoans.length ? activeLoans.map(loan => [loan.person, loan.direction === "given" ? "Given - to receive" : "Taken - to repay", money(loan.amount_paisa, true), money(loanPaid(loan.id, asOfPayments), true), money(loanRemaining(loan, asOfPayments), true), loan.due_date ? dateLabel(loan.due_date) : "Not set"]) : [[{ content: "All Udhar recorded by this period end is settled.", colSpan: 6, styles: { halign: "center" } }]], headStyles: { fillColor: green }, styles: { fontSize: 8, cellPadding: 3 }, margin: { left: 16, right: 16, bottom: 20 } });
     }
   }
-  if(pendingIncome.length){doc.addPage();doc.setFontSize(16);write("Expected income - not received at month end",16,22);doc.setFontSize(10);write(`${monthLabel(month)} | Expected income is excluded from cash and received totals.`,16,32);table({startY:40,head:[["Expected date","Description","Income source","Expected amount (PKR)"]],body:pendingIncome.map(o=>[dateLabel(o.scheduled_date),o.description,o.category,money(o.amount_paisa,true)]),headStyles:{fillColor:green},styles:{fontSize:9},margin:{left:16,right:16,bottom:20}});}
+  if(pendingIncome.length){doc.addPage();doc.setFontSize(16);write("Expected income - not received at period end",16,22);doc.setFontSize(10);write(`${label} | Expected income is excluded from cash and received totals.`,16,32);table({startY:40,head:[["Expected date","Description","Income source","Expected amount (PKR)"]],body:pendingIncome.map(o=>[dateLabel(o.scheduled_date),o.description,o.category,money(o.amount_paisa,true)]),headStyles:{fillColor:green},styles:{fontSize:9},margin:{left:16,right:16,bottom:20}});}
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i); doc.setFontSize(8); doc.setTextColor(110, 120, 115);
-    write(`Hisabivo${demo ? " | DEMO" : ""} | ${monthLabel(month)} | PKR`, 16, 287);
+    write(`Hisabivo${demo ? " | DEMO" : ""} | ${label} | PKR`, 16, 287);
     write(`${i} / ${pages}`, 194, 287, { align: "right" });
   }
   return doc;
@@ -223,7 +226,7 @@ export function createMonthlyPdf(entries: Transaction[], month: string, owner: s
 function reportHasUrdu(entries: Transaction[], owner: string, udhar?: UdharReportData, expectedIncome?: Occurrence[], accountReport?: AccountReportData) {
   return containsUrduText(JSON.stringify({ entries, owner, udhar, expectedIncome, accountReport }));
 }
-export async function downloadMonthlyPdf(entries: Transaction[], month: string, owner: string, demo: boolean, udhar?: UdharReportData, expectedIncome?: Occurrence[], accountReport?: AccountReportData, fonts?: PdfFontData) {
+export async function downloadMonthlyPdf(entries: Transaction[], month: string, owner: string, demo: boolean, udhar?: UdharReportData, expectedIncome?: Occurrence[], accountReport?: AccountReportData, fonts?: PdfFontData, startDay = 1) {
   const embedded = fonts || (reportHasUrdu(entries, owner, udhar, expectedIncome, accountReport) ? await fetchPdfFont() : undefined);
-  createMonthlyPdf(entries, month, owner, demo, udhar, expectedIncome, accountReport, embedded).save(`hisabivo-${month}${demo ? "-demo" : ""}.pdf`);
+  createMonthlyPdf(entries, month, owner, demo, udhar, expectedIncome, accountReport, embedded,startDay).save(`hisabivo-${month}${startDay===1?"":`-cycle-${startDay}`}${demo ? "-demo" : ""}.pdf`);
 }
