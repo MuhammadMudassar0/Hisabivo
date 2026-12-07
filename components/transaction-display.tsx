@@ -33,7 +33,7 @@ export function Amount({entry,period}:{entry:Transaction;period:{range:DateRange
         {cashPaid>0&&remaining>0&&<div><dt>{advanceCredit?t("Cash paid", "ادا شدہ نقد رقم"):t("Paid", "ادا شدہ")}</dt><dd><bdi>{money(cashPaid,true)}</bdi></dd></div>}
         {advanceCredit>0&&<div><dt>{t("Advance applied", "شامل شدہ ایڈوانس")}</dt><dd><bdi>{money(advanceCredit,true)}</bdi></dd></div>}
         {remaining>0&&paid>0&&<div className="tl-payment-remaining"><dt>{t("Remaining", "باقی رقم")}</dt><dd><bdi>{money(remaining,true)}</bdi></dd></div>}
-        {cashPaid>0&&cashThisMonth!==cashPaid&&<div><dt>{period.preset==='today'?t("Cash today","آج ادا شدہ نقد"):period.preset==='month'?t("Cash this month", "اس ماہ ادا شدہ نقد"):t("Cash in period","منتخب مدت میں ادا شدہ نقد")}</dt><dd><bdi>{money(cashThisMonth,true)}</bdi></dd></div>}
+        {cashPaid>0&&cashThisMonth!==cashPaid&&<div><dt>{period.preset==='today'?t("Cash today","آج ادا شدہ نقد"):t("Cash in period","منتخب مدت میں ادا شدہ نقد")}</dt><dd><bdi>{money(cashThisMonth,true)}</bdi></dd></div>}
       </dl>}
     </div>;
   }

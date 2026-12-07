@@ -1,3 +1,4 @@
+import { periodRange } from "./reporting-period";
 import { monthSummary, paymentMethods, today, validDate, type PaymentMethod, type Transaction } from "./ledger";
 
 export type UdharLoan = {
@@ -46,8 +47,11 @@ export function udharSummary(loans: UdharLoan[], payments: UdharPayment[]) {
     return summary;
   }, { toReceive: 0, toPay: 0 });
 }
-export function cashSummary(entries: Transaction[], loans: UdharLoan[], payments: UdharPayment[], month: string) {
-  const summary = monthSummary(entries, month);
+export function cashSummary(entries: Transaction[], loans: UdharLoan[], payments: UdharPayment[], month: string, startDay = 1) {
+  const summary = monthSummary(entries, month, startDay);
+  const range = periodRange(month, startDay);
+  loans = loans.filter(loan => !loan.deleted_at);
+  payments = payments.filter(payment => !payment.deleted_at);
   const byId = new Map(loans.map(loan => [loan.id, loan]));
   const movements: { date: string; amount: number }[] = loans.map(loan => ({ date: loan.date, amount: loan.direction === "taken" ? loan.amount_paisa : -loan.amount_paisa }));
   payments.forEach(payment => {
@@ -55,11 +59,11 @@ export function cashSummary(entries: Transaction[], loans: UdharLoan[], payments
     // An orphan cannot establish an incoming/outgoing direction. The database FK prevents it.
     if (loan) movements.push({ date: payment.date, amount: loan.direction === "given" ? payment.amount_paisa : -payment.amount_paisa });
   });
-  const inMonth = movements.filter(m => m.date.slice(0, 7) === month);
+  const inMonth = movements.filter(m => m.date >= range.start && m.date <= range.end);
   const loanIn = inMonth.filter(m => m.amount > 0).reduce((sum, m) => sum + m.amount, 0);
   const loanOut = inMonth.filter(m => m.amount < 0).reduce((sum, m) => sum - m.amount, 0);
   const loanNet = loanIn - loanOut;
-  const opening = summary.opening + movements.filter(m => m.date < `${month}-01`).reduce((sum, m) => sum + m.amount, 0);
+  const opening = summary.opening + movements.filter(m => m.date < range.start).reduce((sum, m) => sum + m.amount, 0);
   const cashNet = summary.net + loanNet;
   return { ...summary, opening, closing: opening + cashNet, loanIn, loanOut, loanNet, cashNet };
 }

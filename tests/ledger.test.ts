@@ -84,7 +84,7 @@ test("empty monthly PDF still includes zero totals and statement details", () =>
   const doc = createMonthlyPdf([], "2026-11", "test@example.com", false);
   const pdf = doc.output();
   assert.equal(doc.getNumberOfPages(), 2);
-  assert.match(pdf, /No transactions recorded for this month/);
+  assert.match(pdf, /No transactions recorded for this period/);
   assert.match(pdf, /Rs 0.00/);
   assert.match(pdf, /November 2026/);
 });

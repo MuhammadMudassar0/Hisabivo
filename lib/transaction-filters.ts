@@ -1,6 +1,7 @@
+import { periodRange } from "./reporting-period";
 import {expenseCashRows,expenseRemaining,isExpectedExpense,monthEnd,transactionDate,validDate,type Transaction} from './ledger';
 
-export type DatePreset='all'|'month'|'today'|'last7'|'last30'|'custom';
+export type DatePreset='all'|'calendar'|'month'|'today'|'last7'|'last30'|'custom';
 export type TransactionTypeFilter='all'|'income'|'expense'|'expected';
 export type DateRange={start:string;end:string};
 export type TransactionFilters={range:DateRange;asOf:string;type?:TransactionTypeFilter;category?:string;query?:string;status?:string};
@@ -12,12 +13,13 @@ export function pakistanToday(now=new Date()){
  return `${part('year')}-${part('month')}-${part('day')}`;
 }
 function previousDay(date:string,days:number){const value=new Date(`${date}T12:00:00Z`);value.setUTCDate(value.getUTCDate()-days);return value.toISOString().slice(0,10);}
-export function dateRange(preset:DatePreset,month:string,day:string,custom:DateRange):DateRange{
+export function dateRange(preset:DatePreset,month:string,day:string,custom:DateRange,startDay=1):DateRange{
  if(!validDate(day))throw new Error('Choose a valid reporting date.');
  if(preset==='all')return{start:'1900-01-01',end:'9999-12-31'};
  if(preset==='today')return{start:day,end:day};
  if(preset==='last7'||preset==='last30')return{start:previousDay(day,preset==='last7'?6:29),end:day};
- if(preset==='month'){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!validDate(`${month}-01`))throw new Error('Choose a valid month.');return{start:`${month}-01`,end:monthEnd(month)};}
+ if(preset==='month')return periodRange(month,startDay);
+ if(preset==='calendar'){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!validDate(`${month}-01`))throw new Error('Choose a valid month.');return{start:`${month}-01`,end:monthEnd(month)};}
  if(!validDate(custom.start)||!validDate(custom.end)||custom.end<custom.start)throw new Error('Choose an end date on or after the start date.');
  return custom;
 }

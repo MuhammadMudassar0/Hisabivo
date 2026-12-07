@@ -10,11 +10,15 @@ The dashboard shows today’s recorded balance, three monthly totals, the latest
 
 Use **Last month**, **This month**, or the month picker to view any month. **View all** keeps the selected month when opening Transactions; the empty-month history link opens all records.
 
-The dashboard stays on the workspace’s open month until its owner reviews and closes it. Initial setup starts with the latest month containing actual cash records, or the current month for an empty ledger. Closing advances one month and carries the recorded closing balance forward through the existing account calculations. A salary received on 30 November stays November income; the unspent balance becomes December’s opening balance. Closing creates no income, expense, or transfer, and does not change transaction dates. Expected income and unpaid bills remain tracked separately.
+The dashboard stays on the workspace’s open spending period until its owner reviews and closes it. Initial setup starts with the latest month containing actual cash records, or the current month for an empty ledger. Closing advances one month and carries the recorded closing balance forward through the existing account calculations. A salary received on 30 November stays November income; the unspent balance becomes December’s opening balance. Closing creates no income, expense, or transfer, and does not change transaction dates. Expected income and unpaid bills remain tracked separately.
 
 Owners can reopen the most recently closed month. Closing marks a review; it does not lock past entries. Corrections recalculate reports and balances. Open-month settings and closure history are scoped to the workspace, persist across devices, and are read-only for accountants. They are workspace review settings and are not part of the financial JSON backup.
 
-For existing deployments, apply [`public/setup-month-closing.sql`](public/setup-month-closing.sql) after the complete workspace setup. New installs include it at the end of [`public/setup-suite.sql`](public/setup-suite.sql). Missing setup shows an unavailable state while transaction history remains usable. Demo closing uses separate browser storage and never updates a real workspace.
+Choose **Settings → Your spending month → My month starts on** to match your cycle to payday. The default is the 1st (calendar months). A start day of 24 gives **24 November–23 December**, followed by **24 December–23 January**. Days 29–31 use the last day in shorter months, then return to the chosen anchor. The saved setting belongs to each workspace and is visible to its accountant; only the owner can change it.
+
+Dashboard totals, recent transactions, period navigation/closing, report charts, PDF cash details, account balances, Udhar, and unpaid balances share the same inclusive date bounds. Reports offer **My spending cycle** and **Calendar month**; Transactions offer spending-cycle, calendar-month, and custom-date filters. Employee payroll months and recurring due dates retain their own schedules. Transaction and payment dates are preserved. Changing the start day requires confirmation: previous period review statuses are cleared, the current cycle opens for review, and financial records/balances are preserved. Cycle settings and review statuses are workspace preferences, outside the financial backup.
+
+For existing deployments, apply [`public/setup-month-closing.sql`](public/setup-month-closing.sql) after the complete workspace setup, then apply [`public/setup-reporting-cycle.sql`](public/setup-reporting-cycle.sql). New installs include it at the end of [`public/setup-suite.sql`](public/setup-suite.sql). Missing setup shows an unavailable state while transaction history remains usable. Demo closing uses separate browser storage and never updates a real workspace.
 
 ## Run locally
 
@@ -46,7 +50,7 @@ Open `http://<your-computer-Wi-Fi-IP>:3097` on a phone connected to the same net
 
 ## Complete Supabase setup
 
-For **new and existing projects**, run the **entire** [`public/setup-suite.sql`](public/setup-suite.sql) once in Supabase SQL Editor, then refresh the app. It combines the base schema and feature migrations in their required order, ending with workspace isolation and role policies. Existing financial records are preserved and assigned to their owner's default personal workspace.
+For **new and existing projects**, run the **entire** [`public/setup-suite.sql`](public/setup-suite.sql) once in Supabase SQL Editor, then refresh the app. It combines the base schema and feature migrations in their required order, including workspace isolation, role policies, period closing, and saved spending cycles. Existing financial records are preserved and assigned to their owner's default personal workspace.
 
 Do not stop after an older feature-specific setup script: it may omit newer tables, functions, or the final workspace policies. Keep the full script together when applying this release. Individual migration sources remain in [`supabase/migrations`](supabase/migrations) for review. Back up an existing database before an upgrade.
 
