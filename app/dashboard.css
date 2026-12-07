@@ -12,6 +12,9 @@
 .ws-period-picker button { width: 32px; height: 42px; }
 .ws-period-row > span { font-size: .875rem; color: #586d60; }
 .dashboard-month .ws-period-row { margin: 0 0 14px; }
+.ws-cycle-help { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 16px; }
+.ws-cycle-help p { margin: 0; font-size: .875rem; line-height: 1.7; color: #586d60; }
+.ws-cycle-help button { min-height: 44px; flex-shrink: 0; }
 .dashboard-month .ws-stats { margin: 0; gap: 16px; }
 .dashboard-month .ws-stat { padding: 22px; border-radius: 12px; }
 .dashboard-month .ws-stat > div { font-size: .875rem; color: #42594c; gap: 10px; }

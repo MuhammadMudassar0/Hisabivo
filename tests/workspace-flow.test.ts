@@ -140,28 +140,29 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  await user.click(d.getByRole('button',{name:'Receipts for First purchase',exact:true}));d=within(screen.getByRole('dialog'));assert.ok(d.getByText(/Demo receipts stay in memory/));await user.keyboard('{Escape}');assert.equal(ledger().entries.length,1);
  // A saved salary cycle controls the dashboard, persists after reload, and supports calendar reports.
  const beforeCycle=JSON.stringify(ledger().entries);
- await nav('Settings');await user.selectOptions(screen.getByLabelText('My month starts on'),'24');
+ await user.click(screen.getByRole('button',{name:'Set payday',exact:true}));await user.selectOptions(screen.getByLabelText('My month starts on'),'25');
  await user.click(screen.getByRole('button',{name:'Save spending cycle',exact:true}));d=within(screen.getByRole('dialog'));
  assert.ok(d.getByText(/Previous period review statuses will be cleared/));
  await user.click(d.getByRole('button',{name:'Confirm cycle change',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));
  assert.equal(JSON.stringify(ledger().entries),beforeCycle);
- const {periodMonth,periodLabel}=require('../lib/reporting-period');const cycleMonth=periodMonth(current,24);
+ assert.ok(screen.getByRole('region',{name:'Monthly summary'}));assert.ok(screen.getByRole('button',{name:'Change payday',exact:true}));
+ const {periodMonth,periodLabel}=require('../lib/reporting-period');const cycleMonth=periodMonth(current,25);
  await nav('Dashboard');assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,cycleMonth);
- assert.ok(screen.getByText(periodLabel(cycleMonth,24),{exact:true}));
+ assert.ok(screen.getByText(periodLabel(cycleMonth,25),{exact:true}));
  cleanup();mounted=render(React.createElement(Workspace,props));
  await waitFor(()=>assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,cycleMonth));
- await nav('Settings');assert.equal((screen.getByLabelText('My month starts on') as HTMLSelectElement).value,'24');
+ await nav('Settings');assert.equal((screen.getByLabelText('My month starts on') as HTMLSelectElement).value,'25');
  await nav('Reports');await user.selectOptions(screen.getByLabelText('Report period'),'calendar');
  assert.equal((screen.getByLabelText('Report period') as HTMLSelectElement).value,'calendar');
  await user.selectOptions(screen.getByLabelText('Report period'),'cycle');
- assert.ok(screen.getAllByText(periodLabel(cycleMonth,24),{exact:true}).length>0);
+ assert.ok(screen.getAllByText(periodLabel(cycleMonth,25),{exact:true}).length>0);
  await nav('Dashboard');
  // Read-only users can inspect details while financial changes remain disabled.
  cleanup();mounted=render(React.createElement(Workspace,{...props,readOnly:true}));
  await user.click((await screen.findAllByRole('button',{name:'View details for First purchase',exact:true}))[0]);d=within(screen.getByRole('dialog'));
  assert.equal((d.getByRole('button',{name:'Edit First purchase',exact:true}) as HTMLButtonElement).disabled,true);
  assert.equal((d.getByRole('button',{name:'Delete First purchase',exact:true}) as HTMLButtonElement).disabled,true);
- assert.equal(screen.queryByRole('region',{name:'Make this dashboard yours'}),null);await user.keyboard('{Escape}');
+ assert.equal(screen.queryByRole('region',{name:'Make this dashboard yours'}),null);assert.equal(screen.queryByRole('button',{name:'Change payday',exact:true}),null);await user.keyboard('{Escape}');
  await nav('Settings');assert.equal((screen.getByLabelText('My month starts on') as HTMLSelectElement).disabled,true);
  // Google authentication stays visibly unavailable on both entry points.
  cleanup();const AuthScreen=require('../components/auth-screen').default;

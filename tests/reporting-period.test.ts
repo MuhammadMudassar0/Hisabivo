@@ -11,6 +11,32 @@ import {createMonthlyPdf} from '../lib/pdf';
 const row=(id:string,type:'income'|'expense',amount:number,date:string,extra:Partial<Transaction>={}):Transaction=>({id,type,amount_paisa:amount,date,description:id,category:type==='income'?'Salary':'Groceries',payment_method:'Cash',notes:'',created_at:`${date}T12:00:00Z`,...extra});
 const entries=[row('Prior cash','income',50000,'2026-11-23'),row('Payday','income',100000,'2026-11-24'),row('Cycle purchase','expense',20000,'2026-12-23'),row('Next payday','income',200000,'2026-12-24')];
 
+test('salary received on 25 November keeps November and December expenses in one spending cycle',()=>{
+ const rows=[
+  row('Before payday','expense',5000,'2026-11-24'),
+  row('November salary','income',100000,'2026-11-25'),
+  row('November groceries','expense',10000,'2026-11-30'),
+  row('December fuel','expense',20000,'2026-12-01'),
+  row('Last day purchase','expense',5000,'2026-12-24'),
+  row('Next salary','income',200000,'2026-12-25'),
+  row('Next cycle purchase','expense',40000,'2026-12-25'),
+ ];
+ const range=periodRange('2026-11',25);
+ assert.deepEqual(range,{start:'2026-11-25',end:'2026-12-24'});
+ assert.equal(periodMonth('2026-12-07',25),'2026-11');
+ const summary=monthSummary(rows,'2026-11',25);
+ const filtered=filterTransactions(rows,{range,asOf:'2026-12-24'});
+ assert.equal(summary.income,100000);assert.equal(summary.expense,35000);
+ assert.equal(filtered.income,summary.income);assert.equal(filtered.expense,summary.expense);
+ assert.deepEqual(new Set(filtered.rows.map(entry=>entry.id)),new Set(['November salary','November groceries','December fuel','Last day purchase']));
+ const following=monthSummary(rows,'2026-12',25);
+ assert.equal(following.opening,summary.closing);
+ assert.equal(following.income,200000);assert.equal(following.expense,40000);
+ const pdf=createMonthlyPdf(rows,'2026-11','Owner',false,undefined,[],{accounts:[],transfers:[]},undefined,25).output();
+ for(const description of ['November salary','November groceries','December fuel','Last day purchase'])assert.ok(pdf.includes(description));
+ for(const description of ['Before payday','Next salary','Next cycle purchase'])assert.ok(!pdf.includes(description));
+});
+
 test('24th payday uses inclusive 24 November–23 December with no overlap at the next payday',()=>{
  assert.deepEqual(periodRange('2026-11',24),{start:'2026-11-24',end:'2026-12-23'});
  assert.equal(periodMonth('2026-12-23',24),'2026-11');assert.equal(periodMonth('2026-12-24',24),'2026-12');

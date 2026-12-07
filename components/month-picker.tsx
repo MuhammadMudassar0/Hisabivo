@@ -5,6 +5,7 @@ import { periodLabel, periodMonth } from "@/lib/reporting-period";
 import { shiftMonth } from "@/lib/ledger";
 import { useLocale } from "./locale-provider";
 import { usePakistanDate } from "./use-pakistan-date";
+import { Button } from "./ui/button";
 
 type Props = {
   month: string;
@@ -12,13 +13,15 @@ type Props = {
   onChange: (month: string) => void;
   loading?: boolean;
   count: number;
+  cycleStartDay?: number;
+  onConfigureCycle?: () => void;
 };
 
-export default function MonthPicker({ month, onChange, loading, count, startDay = 1 }: Props) {
+export default function MonthPicker({ month, onChange, loading, count, startDay = 1, cycleStartDay = startDay, onConfigureCycle }: Props) {
   const { t, locale } = useLocale();
   const currentMonth = periodMonth(usePakistanDate(), startDay);
   const lastMonth = shiftMonth(currentMonth, -1);
-  return <div className="ws-period-row">
+  return <><div className="ws-period-row">
     <div className="ws-period-picker">
       <CalendarDays size={18} aria-hidden="true" /><span className="ws-period-label">{startDay===1?t("Month", "ماہ"):t("Cycle starts in", "دور کا ابتدائی ماہ")}</span>
       <input aria-label={t("Choose reporting month", "رپورٹ کا ماہ منتخب کریں")} type="month" min="1900-01" max="9998-12" value={month} onChange={event => {
@@ -36,5 +39,8 @@ export default function MonthPicker({ month, onChange, loading, count, startDay 
     </div>
     {startDay!==1&&<strong className="ws-period-range">{periodLabel(month,startDay,locale==="ur"?"ur-PK":"en-GB")}</strong>}
     <span>{loading ? <><LoaderCircle size={14} className="animate-spin" />{t("Loading your records", "اندراجات لوڈ ہو رہے ہیں")}</> : <><span className="ws-currency-note">{t("All amounts in PKR", "تمام رقوم پاکستانی روپے میں ہیں")}</span><span className="ws-period-separator" aria-hidden="true">·</span>{count} {t(count === 1 ? "transaction" : "transactions", "اندراجات")}</>}</span>
-  </div>;
+  </div>{onConfigureCycle&&<div className="ws-cycle-help">
+    <p>{cycleStartDay===1?t("Salary arrives mid-month? Group your expenses from payday to payday.","تنخواہ ماہ کے درمیان ملتی ہے؟ اپنے اخراجات تنخواہ سے اگلی تنخواہ تک دیکھیں۔"):t(`Your spending cycle starts on day ${cycleStartDay} each month.`,`آپ کے خرچ کا دور ہر ماہ ${cycleStartDay} تاریخ سے شروع ہوتا ہے۔`)}</p>
+    <Button variant="outline" size="sm" disabled={loading} onClick={onConfigureCycle}>{cycleStartDay===1?t("Set payday","تنخواہ کا دن مقرر کریں"):t("Change payday","تنخواہ کا دن بدلیں")}</Button>
+  </div>}</>;
 }
