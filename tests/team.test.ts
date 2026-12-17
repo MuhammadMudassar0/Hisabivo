@@ -14,6 +14,11 @@ test("workspace and invite inputs reject invalid access or identities", () => {
   assert.throws(() => normalizeInviteEmail("not an email")); assert.throws(() => validateTeamRole("owner"));
   assert.throws(() => validateWorkspace(" ", "business"));
 });
+test("manager role is accepted and a manager cannot read or edit the ledger", () => {
+  validateTeamRole("manager");
+  assert.equal(workspaceCanEdit({ ...workspace, role: "manager" }), false);
+  assert.equal(workspaceCanReadLedger({ ...workspace, role: "manager" }), false);
+});
 test("staff proposals support only received income and fully paid expense entries", () => {
   const input = { type: "expense" as const, amount_paisa: 12345, category: " Fuel ", description: " Petrol ", date: "2026-11-25", payment_method: "Cash" as const, notes: "" };
   const e = proposalEntry(input); assert.equal(e.category, "Fuel"); assert.equal(e.paid_date, input.date);

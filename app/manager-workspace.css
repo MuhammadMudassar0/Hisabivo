@@ -1,0 +1,10 @@
+.manager-workspace{display:grid;gap:22px;max-width:980px;margin:0 auto;padding:28px 20px}
+.mg-item-table{border:1px solid #e3e8f4;border-radius:12px;overflow:hidden;margin-top:6px}
+.mg-item-head{display:grid;grid-template-columns:2fr 70px 1fr 1fr 32px;gap:8px;padding:10px 12px;background:#f5f7fc;font-size:12px;color:#7984a8;font-weight:600}
+.mg-item-row{display:grid;grid-template-columns:2fr 70px 1fr 1fr 32px;gap:8px;padding:9px 12px;align-items:center;border-top:1px solid #eef0f9}
+.mg-item-row input{height:38px;font-size:14px;padding:6px 10px}
+.mg-item-remove{border:0;background:none;color:#b3a083;display:grid;place-items:center;height:32px;width:32px;border-radius:8px}
+.mg-item-remove:hover{background:#faf1e4;color:#a1642f}
+.mg-add-item{margin:12px 0 0}
+.mg-total{font-size:16px;font-weight:600;color:#244b39;margin:14px 0 0}
+@media(max-width:700px){.mg-item-head{display:none}.mg-item-row{grid-template-columns:1fr 1fr;grid-template-areas:"name name" "qty cost" "price price" "remove remove"}.mg-item-row>:nth-child(1){grid-area:name}.mg-item-row>:nth-child(2){grid-area:qty}.mg-item-row>:nth-child(3){grid-area:cost}.mg-item-row>:nth-child(4){grid-area:price}.mg-item-row>:nth-child(5){grid-area:remove;justify-self:end}}

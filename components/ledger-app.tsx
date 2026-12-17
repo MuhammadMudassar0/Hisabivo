@@ -7,6 +7,7 @@ import AuthScreen, { Logo } from "./auth-screen";
 import Onboarding from "./onboarding";
 import {useTeam} from "./use-team";
 import TeamWorkspace from "./team-workspace";
+import ManagerWorkspace from "./manager-workspace";
 import {LocaleProvider,LanguageSwitcher} from "./locale-provider";
 import {setActiveWorkspace} from "@/lib/supabase";
 import Workspace, {type WorkspaceView} from "./workspace";
@@ -82,5 +83,6 @@ function WorkspaceGate(props:React.ComponentProps<typeof Workspace>){
  if(team.loading)return <main className="app-loading"><Logo/><LoaderCircle className="animate-spin"/><p>Opening your workspaces…</p></main>;
  if(team.error||!selected)return <main className="app-loading"><Logo/><div className="connection-error"><h1>Complete workspace setup</h1><p role="alert">{team.error||"No workspace is available."}</p><p>Run the complete update script in Supabase SQL Editor, then try again.</p><div className="connection-actions"><Button onClick={team.reload}>Try again</Button><Button asChild variant="outline"><a href="/setup-suite.sql" download>Download database update</a></Button><Button variant="ghost" onClick={()=>void props.onExit()}>Sign out</Button></div></div></main>;
  if(selected.role==='staff')return <LocaleProvider><main className="ws-main"><div className="workspace-chooser"><Logo/><select aria-label="Choose workspace" value={selected.id} onChange={e=>team.selectWorkspace(e.target.value)}>{team.workspaces.map(w=><option key={w.id} value={w.id}>{w.name} · {w.role}</option>)}</select><LanguageSwitcher/><Button variant="outline" onClick={()=>void props.onExit()}>Sign out</Button></div><TeamWorkspace key={selected.id} team={team} actorId={props.userId} demo={props.demo}/></main></LocaleProvider>;
+ if(selected.role==='manager')return <LocaleProvider><main className="ws-main"><div className="workspace-chooser"><Logo/><select aria-label="Choose workspace" value={selected.id} onChange={e=>team.selectWorkspace(e.target.value)}>{team.workspaces.map(w=><option key={w.id} value={w.id}>{w.name} · {w.role}</option>)}</select><LanguageSwitcher/><Button variant="outline" onClick={()=>void props.onExit()}>Sign out</Button></div><ManagerWorkspace key={selected.id} workspace={selected} onExit={props.onExit}/></main></LocaleProvider>;
  return <Workspace {...props} key={selected.id} actorId={props.userId} userId={selected.owner_id} team={team} workspace={selected} readOnly={selected.role!=='owner'}/>;
 }
