@@ -15,6 +15,9 @@ export type SaleInput = { business_id: string; customer_id: string; date: string
 export type SalePayment = { id: string; user_id?: string; deleted_at?: string | null; sale_id: string; account_id?: string | null; amount_paisa: number; date: string; payment_method: PaymentMethod; notes: string; created_at: string };
 export type SalePaymentInput = Omit<SalePayment, "id" | "user_id" | "created_at" | "deleted_at">;
 
+export type StockPurchase = { id: string; user_id?: string; deleted_at?: string | null; business_id: string; account_id?: string | null; date: string; amount_paisa: number; supplier: string; notes: string; created_at: string };
+export type StockPurchaseInput = Omit<StockPurchase, "id" | "user_id" | "created_at" | "deleted_at">;
+
 const maxPaisa = 99_999_999_999;
 const maxQuantity = 1_000_000;
 export const maxSaleItems = 100;
@@ -87,3 +90,21 @@ export function businessSummary(businessId: string, sales: Sale[], payments: Sal
   }, { revenue: 0, cost: 0, profit: 0, outstanding: 0, count: active.length });
 }
 export function newSaleItem(): SaleItemInput { return { name: "", quantity: 1, cost_price_paisa: 0, sale_price_paisa: 0 }; }
+
+export function validateStockPurchase(input: StockPurchaseInput) {
+  if (typeof input.business_id !== "string" || !input.business_id) throw new Error("Choose a business for this stock purchase.");
+  if (!validDate(input.date)) throw new Error("Choose a valid date from 1900 onward.");
+  if (!Number.isSafeInteger(input.amount_paisa) || input.amount_paisa <= 0 || input.amount_paisa > maxPaisa) throw new Error("Enter a positive amount up to Rs 999,999,999.99.");
+  if (typeof input.supplier !== "string" || input.supplier.length > 100) throw new Error("Supplier must be 100 characters or fewer.");
+  if (typeof input.notes !== "string" || input.notes.length > 500) throw new Error("Notes must be 500 characters or fewer.");
+}
+/** Cash actually paid out for stock, regardless of how much of it has sold yet. */
+export function businessStockInvested(businessId: string, purchases: StockPurchase[]) {
+  return purchases.filter(p => !p.deleted_at && p.business_id === businessId).reduce((sum, p) => sum + p.amount_paisa, 0);
+}
+/** Invested capital alongside revenue/cost/profit from sales, plus a rough estimate of unsold stock (invested minus cost of goods already sold). */
+export function businessStockSummary(businessId: string, sales: Sale[], payments: SalePayment[], purchases: StockPurchase[]) {
+  const summary = businessSummary(businessId, sales, payments);
+  const invested = businessStockInvested(businessId, purchases);
+  return { ...summary, invested, unsold: Math.max(0, invested - summary.cost) };
+}

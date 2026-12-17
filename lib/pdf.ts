@@ -7,11 +7,11 @@ import { cashSummary, loanPaid, loanRemaining, udharSummary, type UdharLoan, typ
 import type { Occurrence } from "./planning";
 import { accountBalances, accountCashMovements, accountPeriodSummary, UNASSIGNED_ACCOUNT, type Account, type AccountTransfer } from "./accounts";
 import { containsUrduText, embedFont, fetchPdfFont, PDF_FONT_FAMILY, pdfTextOptions, shapePdfText, type PdfFontData } from "./pdf-font";
-import type { SalePayment } from "./sales";
+import type { SalePayment, StockPurchase } from "./sales";
 
 export type UdharReportData = { loans: UdharLoan[]; payments: UdharPayment[] };
 
-export type AccountReportData = { accounts: Account[]; transfers: AccountTransfer[]; salePayments?: SalePayment[] };
+export type AccountReportData = { accounts: Account[]; transfers: AccountTransfer[]; salePayments?: SalePayment[]; stockPurchases?: StockPurchase[] };
 
 export function createMonthlyPdf(entries: Transaction[], month: string, owner: string, demo: boolean, udhar?: UdharReportData, expectedIncome?: Occurrence[], accountReport?: AccountReportData, fonts?: PdfFontData, startDay = 1) {
   const range = periodRange(month,startDay);
@@ -22,7 +22,7 @@ export function createMonthlyPdf(entries: Transaction[], month: string, owner: s
   const hasUrdu = reportHasUrdu(entries, owner, udhar, expectedIncome, accountReport);
   if (hasUrdu && !fonts) throw new Error("Urdu text needs an embedded PDF font. Use downloadMonthlyPdf or pass PdfFontData to createMonthlyPdf.");
   const summary = udhar ? cashSummary(entries, udhar.loans, udhar.payments, month,startDay) : monthSummary(entries, month,startDay);
-  const movements = accountReport ? accountCashMovements(entries, udhar?.loans || [], udhar?.payments || [], accountReport.transfers, accountReport.salePayments || []) : [];
+  const movements = accountReport ? accountCashMovements(entries, udhar?.loans || [], udhar?.payments || [], accountReport.transfers, accountReport.salePayments || [], accountReport.stockPurchases || []) : [];
   const accountPeriod = accountReport ? accountPeriodSummary(accountReport.accounts, movements, range.start, range.end) : null;
   if (accountPeriod) { summary.opening = accountPeriod.opening; summary.closing = accountPeriod.closing; }
   const pending = pendingExpenses(entries, month,startDay);

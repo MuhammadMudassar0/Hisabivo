@@ -1,7 +1,7 @@
 import { supabase } from "./supabase";
-import { validateBusiness, validateCustomer, validateSale, type Business, type BusinessInput, type Customer, type CustomerInput, type Sale, type SaleInput, type SaleItem, type SalePayment, type SalePaymentInput } from "./sales";
+import { validateBusiness, validateCustomer, validateSale, validateStockPurchase, type Business, type BusinessInput, type Customer, type CustomerInput, type Sale, type SaleInput, type SaleItem, type SalePayment, type SalePaymentInput, type StockPurchase, type StockPurchaseInput } from "./sales";
 
-type TableName = "ledger_businesses" | "ledger_customers" | "ledger_sales" | "ledger_sale_items" | "ledger_sale_payments";
+type TableName = "ledger_businesses" | "ledger_customers" | "ledger_sales" | "ledger_sale_items" | "ledger_sale_payments" | "ledger_stock_purchases";
 async function allRows<T>(table: TableName, userId: string): Promise<T[]> {
   const rows: T[] = [];
   for (let offset = 0; ; offset += 1000) {
@@ -11,18 +11,19 @@ async function allRows<T>(table: TableName, userId: string): Promise<T[]> {
     if (data.length < 1000) return rows;
   }
 }
-export async function fetchSales(userId: string): Promise<{ businesses: Business[]; customers: Customer[]; sales: Sale[]; payments: SalePayment[] }> {
-  const [businesses, customers, saleRows, items, payments] = await Promise.all([
+export async function fetchSales(userId: string): Promise<{ businesses: Business[]; customers: Customer[]; sales: Sale[]; payments: SalePayment[]; purchases: StockPurchase[] }> {
+  const [businesses, customers, saleRows, items, payments, purchases] = await Promise.all([
     allRows<Business>("ledger_businesses", userId),
     allRows<Customer>("ledger_customers", userId),
     allRows<Omit<Sale, "items">>("ledger_sales", userId),
     allRows<SaleItem & { sale_id: string }>("ledger_sale_items", userId),
     allRows<SalePayment>("ledger_sale_payments", userId),
+    allRows<StockPurchase>("ledger_stock_purchases", userId),
   ]);
   const itemsBySale = new Map<string, SaleItem[]>();
   for (const item of items) { const list = itemsBySale.get(item.sale_id) || []; list.push(item); itemsBySale.set(item.sale_id, list); }
   const sales: Sale[] = saleRows.map(row => ({ ...row, items: itemsBySale.get(row.id) || [] }));
-  return { businesses, customers, sales, payments };
+  return { businesses, customers, sales, payments, purchases };
 }
 export async function saveBusiness(userId: string, input: BusinessInput, id?: string): Promise<Business> {
   validateBusiness(input);
@@ -62,4 +63,14 @@ export async function saveSalePayment(userId: string, input: SalePaymentInput): 
 export async function deleteSalePayment(userId: string, id: string) {
   const { data, error } = await supabase().from("ledger_sale_payments").update({ deleted_at: new Date().toISOString() }).eq("id", id).eq("user_id", userId).select("id").single();
   if (error || !data) throw error || new Error("This payment could not be deleted. Refresh and try again.");
+}
+export async function saveStockPurchase(userId: string, input: StockPurchaseInput): Promise<StockPurchase> {
+  validateStockPurchase(input);
+  const { data, error } = await supabase().from("ledger_stock_purchases").insert({ user_id: userId, business_id: input.business_id, account_id: input.account_id || null, amount_paisa: input.amount_paisa, date: input.date, supplier: input.supplier.trim(), notes: input.notes.trim() }).select().single();
+  if (error) throw error;
+  return data as StockPurchase;
+}
+export async function deleteStockPurchase(userId: string, id: string) {
+  const { data, error } = await supabase().from("ledger_stock_purchases").update({ deleted_at: new Date().toISOString() }).eq("id", id).eq("user_id", userId).select("id").single();
+  if (error || !data) throw error || new Error("This stock purchase could not be deleted. Refresh and try again.");
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { Briefcase, Building2, Check, CheckCheck, CircleHelp, Download, FileDown, LoaderCircle, MessageCircle, Pencil, Plus, RefreshCw, Trash2, Users } from "lucide-react";
+import { Briefcase, Building2, Check, CheckCheck, CircleHelp, Download, FileDown, LoaderCircle, MessageCircle, Package, Pencil, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -11,11 +11,11 @@ import type { Account } from "@/lib/accounts";
 import { dateLabel, money, paymentMethods, today, type PaymentMethod } from "@/lib/ledger";
 import { parsePkrAmount } from "@/lib/amount";
 import {
-  businessSummary, customerBalance, itemProfit, itemTotal, saleCost, salePaid, saleProfit, saleRemaining, saleStatus, saleTotal,
-  validateBusiness, validateCustomer, validateSale, validateSaleItem, validateSalePayment, maxSaleItems,
-  type Business, type BusinessInput, type Customer, type CustomerInput, type Sale, type SaleInput, type SaleItemInput, type SalePayment, type SalePaymentInput,
+  businessStockSummary, customerBalance, itemProfit, itemTotal, saleCost, salePaid, saleProfit, saleRemaining, saleStatus, saleTotal,
+  validateBusiness, validateCustomer, validateSale, validateSaleItem, validateSalePayment, validateStockPurchase, maxSaleItems,
+  type Business, type BusinessInput, type Customer, type CustomerInput, type Sale, type SaleInput, type SaleItemInput, type SalePayment, type SalePaymentInput, type StockPurchase, type StockPurchaseInput,
 } from "@/lib/sales";
-import { buildInvoiceMessage, downloadInvoicePdf, normalizeWhatsappPhone, whatsappShareUrl } from "@/lib/invoice";
+import { downloadInvoicePdf, normalizeWhatsappPhone, sharePdfOnWhatsapp } from "@/lib/invoice";
 import "@/app/sales.css";
 
 const errorText = (err: unknown) => err instanceof Error ? err.message : err && typeof err === "object" && "message" in err ? String(err.message) : "We couldn’t save that change. Please try again.";
@@ -27,6 +27,7 @@ type Props = {
   customers: Customer[];
   sales: Sale[];
   payments: SalePayment[];
+  purchases: StockPurchase[];
   loading: boolean;
   error: string;
   canWrite: boolean;
@@ -39,9 +40,11 @@ type Props = {
   onDeleteSale: (id: string) => Promise<void>;
   onSavePayment: (input: SalePaymentInput) => Promise<void>;
   onDeletePayment: (id: string) => Promise<void>;
+  onSavePurchase: (input: StockPurchaseInput) => Promise<void>;
+  onDeletePurchase: (id: string) => Promise<void>;
 };
 
-export default function SalesWorkspace({ accounts, businesses, customers, sales, payments, loading, error, canWrite, onRetry, onSaveBusiness, onArchiveBusiness, onSaveCustomer, onArchiveCustomer, onSaveSale, onDeleteSale, onSavePayment, onDeletePayment }: Props) {
+export default function SalesWorkspace({ accounts, businesses, customers, sales, payments, purchases, loading, error, canWrite, onRetry, onSaveBusiness, onArchiveBusiness, onSaveCustomer, onArchiveCustomer, onSaveSale, onDeleteSale, onSavePayment, onDeletePayment, onSavePurchase, onDeletePurchase }: Props) {
   const [businessId, setBusinessId] = useState<string | null>(null);
   const [customerFilter, setCustomerFilter] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -49,13 +52,16 @@ export default function SalesWorkspace({ accounts, businesses, customers, sales,
   const [customerEditor, setCustomerEditor] = useState<{ customer?: Customer } | null>(null);
   const [saleEditor, setSaleEditor] = useState<{ sale?: Sale } | null>(null);
   const [saleDetailId, setSaleDetailId] = useState<string | null>(null);
-  const missingSchema = /PGRST205|42P01|ledger_businesses|ledger_sales|ledger_customers|schema cache|does not exist/i.test(error);
+  const [purchaseEditor, setPurchaseEditor] = useState(false);
+  const [deletingPurchaseId, setDeletingPurchaseId] = useState<string | null>(null);
+  const missingSchema = /PGRST205|42P01|ledger_businesses|ledger_sales|ledger_customers|ledger_stock_purchases|schema cache|does not exist/i.test(error);
 
   const activeBusinessId = businessId && businesses.some(b => b.id === businessId) ? businessId : businesses.find(b => !b.archived)?.id || businesses[0]?.id || null;
   const business = businesses.find(b => b.id === activeBusinessId);
   const businessCustomers = customers.filter(c => c.business_id === activeBusinessId);
   const businessSales = sales.filter(s => !s.deleted_at && s.business_id === activeBusinessId).filter(s => !customerFilter || s.customer_id === customerFilter).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
-  const summary = useMemo(() => activeBusinessId ? businessSummary(activeBusinessId, sales, payments) : { revenue: 0, cost: 0, profit: 0, outstanding: 0, count: 0 }, [activeBusinessId, sales, payments]);
+  const businessPurchases = purchases.filter(p => !p.deleted_at && p.business_id === activeBusinessId).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
+  const summary = useMemo(() => activeBusinessId ? businessStockSummary(activeBusinessId, sales, payments, purchases) : { revenue: 0, cost: 0, profit: 0, outstanding: 0, count: 0, invested: 0, unsold: 0 }, [activeBusinessId, sales, payments, purchases]);
   const saleDetail = sales.find(s => s.id === saleDetailId);
 
   return <section className="bz-workspace" aria-label="Business, customers and sales">
@@ -68,7 +74,7 @@ export default function SalesWorkspace({ accounts, businesses, customers, sales,
         {business && <div className="bz-business-manage"><Button variant="outline" size="sm" disabled={!canWrite} onClick={() => setBusinessEditor({ business })}><Pencil size={14} />Edit</Button><Button variant="ghost" size="sm" disabled={!canWrite} onClick={() => onArchiveBusiness(business, !business.archived).then(() => setNotice(business.archived ? "Business restored." : "Business archived."))}>{business.archived ? "Restore" : "Archive"}</Button></div>}</div>
 
       {business && <>
-        <div className="bz-summary-grid"><div className="bz-summary"><span>Revenue</span><strong>{money(summary.revenue)}</strong></div><div className="bz-summary"><span>Cost of goods</span><strong>{money(summary.cost)}</strong></div><div className="bz-summary profit"><span>Profit</span><strong>{money(summary.profit)}</strong></div><div className="bz-summary outstanding"><span>Owed by customers</span><strong>{money(summary.outstanding)}</strong></div></div>
+        <div className="bz-summary-grid"><div className="bz-summary"><span>Revenue</span><strong>{money(summary.revenue)}</strong></div><div className="bz-summary"><span>Cost of goods sold</span><strong>{money(summary.cost)}</strong></div><div className="bz-summary profit"><span>Profit</span><strong>{money(summary.profit)}</strong></div><div className="bz-summary outstanding"><span>Owed by customers</span><strong>{money(summary.outstanding)}</strong></div><div className="bz-summary invested"><span>Invested in stock</span><strong>{money(summary.invested)}</strong></div><div className="bz-summary"><span>Unsold stock (est.)</span><strong>{money(summary.unsold)}</strong></div></div>
 
         <section className="bz-section"><div className="bz-section-head"><div><h3>Customers</h3><p>{businessCustomers.length} {businessCustomers.length === 1 ? "customer" : "customers"} for {business.name}</p></div><Button variant="outline" size="sm" disabled={!canWrite} onClick={() => setCustomerEditor({})}><Plus />Add customer</Button></div>
           {businessCustomers.length ? <div className="bz-customer-grid">
@@ -80,6 +86,10 @@ export default function SalesWorkspace({ accounts, businesses, customers, sales,
         <section className="bz-section"><div className="bz-section-head"><div><h3>Sales</h3><p>{businessSales.length} {businessSales.length === 1 ? "sale" : "sales"}{customerFilter ? ` for ${businessCustomers.find(c => c.id === customerFilter)?.name || "this customer"}` : ""}</p></div><Button size="sm" disabled={!canWrite || businessCustomers.length === 0} onClick={() => setSaleEditor({})}><Plus />Record sale</Button></div>
           {businessSales.length ? <div className="bz-sale-list">{businessSales.map(sale => { const customer = customers.find(c => c.id === sale.customer_id); const status = saleStatus(sale, payments); const remaining = saleRemaining(sale, payments); return <div className="bz-sale-row" key={sale.id}><div className="bz-sale-main"><strong onClick={() => setSaleDetailId(sale.id)} style={{ cursor: "pointer" }}>{customer?.name || "Unknown customer"}</strong><span>{dateLabel(sale.date)} · {sale.items.length} {sale.items.length === 1 ? "item" : "items"}</span></div><span className={`bz-status bz-status-${status}`}>{status === "settled" ? <CheckCheck size={13} /> : null} {status === "settled" ? "Paid" : remaining === saleTotal(sale.items) ? "Unpaid" : "Partially paid"}</span><div className="bz-sale-amounts"><strong>{money(saleTotal(sale.items))}</strong><span>Profit {money(saleProfit(sale.items))}</span></div><Button variant="ghost" size="sm" onClick={() => setSaleDetailId(sale.id)}>View</Button></div>; })}</div> : <div className="bz-empty"><span className="bz-empty-icon"><Briefcase size={24} strokeWidth={1.5} /></span><h3>No sales recorded yet</h3><p>{businessCustomers.length ? "Record your first sale with one or more items." : "Add a customer first, then record a sale."}</p></div>}
         </section>
+
+        <section className="bz-section"><div className="bz-section-head"><div><h3>Stock purchases</h3><p>{businessPurchases.length} {businessPurchases.length === 1 ? "purchase" : "purchases"} · {money(summary.invested)} invested</p></div><Button size="sm" disabled={!canWrite} onClick={() => setPurchaseEditor(true)}><Plus />Record purchase</Button></div>
+          {businessPurchases.length ? <div className="bz-history">{businessPurchases.map(purchase => <div className="bz-history-entry" key={purchase.id}><div><strong>{money(purchase.amount_paisa)}</strong><span>{dateLabel(purchase.date)} · {purchase.supplier || "No supplier noted"} · {accounts.find(a => a.id === purchase.account_id)?.name || (!purchase.account_id ? "Unassigned" : "Unavailable account")}</span>{purchase.notes && <span>{purchase.notes}</span>}</div><Button variant="ghost" size="icon" aria-label={`Delete stock purchase of ${money(purchase.amount_paisa)}`} disabled={!canWrite} onClick={() => setDeletingPurchaseId(purchase.id)}><Trash2 size={15} /></Button>{deletingPurchaseId === purchase.id && <div className="bz-delete-confirm" style={{ gridColumn: "1/-1" }}><p>Remove this {money(purchase.amount_paisa)} stock purchase?</p><div><Button variant="outline" size="sm" onClick={() => setDeletingPurchaseId(null)}>Keep it</Button><Button variant="destructive" size="sm" disabled={!canWrite} onClick={async () => { await onDeletePurchase(purchase.id); setDeletingPurchaseId(null); setNotice("Stock purchase removed."); }}>Remove</Button></div></div>}</div>)}</div> : <div className="bz-empty"><span className="bz-empty-icon"><Package size={24} strokeWidth={1.5} /></span><h3>No stock purchases yet</h3><p>Record what you spend buying stock for {business.name} to see it reflected here.</p></div>}
+        </section>
       </>}
     </>}
 
@@ -87,6 +97,7 @@ export default function SalesWorkspace({ accounts, businesses, customers, sales,
     {customerEditor && business && <CustomerEditor customer={customerEditor.customer} businessId={business.id} canWrite={canWrite} onClose={() => setCustomerEditor(null)} onSave={async (input, id) => { await onSaveCustomer(input, id); setNotice(id ? "Customer updated." : "Customer added."); }} />}
     {saleEditor && business && <SaleEditor sale={saleEditor.sale} business={business} customers={businessCustomers} payments={payments} canWrite={canWrite} onClose={() => setSaleEditor(null)} onSave={async (input, id) => { await onSaveSale(input, id); setNotice(id ? "Sale updated." : "Sale recorded."); }} />}
     {saleDetail && business && !saleEditor && <SaleDetail sale={saleDetail} business={business} customer={customers.find(c => c.id === saleDetail.customer_id)} accounts={accounts} payments={payments} canWrite={canWrite} onClose={() => setSaleDetailId(null)} onEdit={() => setSaleEditor({ sale: saleDetail })} onDelete={async () => { await onDeleteSale(saleDetail.id); setSaleDetailId(null); setNotice("Sale deleted."); }} onSavePayment={async input => { await onSavePayment(input); setNotice("Payment recorded."); }} onDeletePayment={async id => { await onDeletePayment(id); setNotice("Payment removed."); }} />}
+    {purchaseEditor && business && <StockPurchaseEditor business={business} accounts={accounts} canWrite={canWrite} onClose={() => setPurchaseEditor(false)} onSave={async input => { await onSavePurchase(input); setNotice("Stock purchase recorded."); }} />}
   </section>;
 }
 
@@ -128,6 +139,26 @@ function CustomerEditor({ customer, businessId, canWrite, onClose, onSave }: { c
     finally { pending.current = false; setBusy(false); }
   }
   return <Dialog open onOpenChange={open => { if (!open && !pending.current) onClose(); }}><DialogContent className="bz-dialog"><span className="bz-modal-icon"><Users size={22} /></span><DialogTitle className="bz-dialog-title">{customer ? "Edit customer" : "Add a customer"}</DialogTitle><DialogDescription className="bz-dialog-description">{customer ? "Update this customer's details." : "You can record a sale for them next."}</DialogDescription><form onSubmit={submit} className="bz-form"><fieldset disabled={busy || !canWrite} className="bz-fieldset"><label>Customer name<Input name="name" placeholder="Full name" defaultValue={customer?.name || ""} maxLength={100} required autoFocus /></label><label>Phone <span className="field-optional">optional</span><Input name="phone" placeholder="03xx-xxxxxxx" defaultValue={customer?.phone || ""} maxLength={30} /></label><label>Notes <span className="field-optional">optional</span><textarea name="notes" placeholder="Anything you'd like to remember" defaultValue={customer?.notes || ""} maxLength={500} rows={2} /></label></fieldset>{error && <p className="error-message" role="alert">{error}</p>}<div className="bz-dialog-actions"><Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy || !canWrite}>{busy && <LoaderCircle className="animate-spin" />}{customer ? "Save changes" : "Add customer"}</Button></div></form></DialogContent></Dialog>;
+}
+
+function StockPurchaseEditor({ business, accounts, canWrite, onClose, onSave }: { business: Business; accounts: Account[]; canWrite: boolean; onClose: () => void; onSave: (input: StockPurchaseInput) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending.current || !canWrite) return;
+    setError("");
+    const form = new FormData(event.currentTarget);
+    try {
+      const input: StockPurchaseInput = { business_id: business.id, account_id: String(form.get("account_id") || "") || null, amount_paisa: parsePkrAmount(String(form.get("amount"))), date: String(form.get("date")), supplier: String(form.get("supplier")).trim(), notes: String(form.get("notes")).trim() };
+      validateStockPurchase(input);
+      pending.current = true; setBusy(true);
+      await onSave(input); onClose();
+    } catch (err) { setError(errorText(err)); }
+    finally { pending.current = false; setBusy(false); }
+  }
+  return <Dialog open onOpenChange={open => { if (!open && !pending.current) onClose(); }}><DialogContent className="bz-dialog"><span className="bz-modal-icon"><Package size={22} /></span><DialogTitle className="bz-dialog-title">Record a stock purchase</DialogTitle><DialogDescription className="bz-dialog-description">{business.name} · money spent buying stock, separate from what each sale costs.</DialogDescription><form onSubmit={submit} className="bz-form"><fieldset disabled={busy || !canWrite} className="bz-fieldset"><label>Amount spent<Input name="amount" inputMode="decimal" placeholder="0.00" maxLength={32} required autoFocus /></label><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 15 }}><label>Date<Input type="date" name="date" defaultValue={today()} min="1900-01-01" max="9999-12-31" required /></label><label>Supplier <span className="field-optional">optional</span><Input name="supplier" placeholder="e.g. Karachi Wholesale" maxLength={100} /></label></div><AccountSelect accounts={accounts} /><label>Notes <span className="field-optional">optional</span><textarea name="notes" placeholder="Anything you'd like to remember" maxLength={500} rows={2} /></label></fieldset>{error && <p className="error-message" role="alert">{error}</p>}<div className="bz-dialog-actions"><Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy || !canWrite}>{busy && <LoaderCircle className="animate-spin" />}Save purchase</Button></div></form></DialogContent></Dialog>;
 }
 
 type ItemRow = { key: string; name: string; quantity: string; cost: string; price: string };
@@ -194,19 +225,24 @@ function SaleDetail({ sale, business, customer, accounts, payments, canWrite, on
   const [error, setError] = useState("");
   const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [invoiceError, setInvoiceError] = useState("");
+  const [invoiceNotice, setInvoiceNotice] = useState("");
   const pending = useRef(false);
   const whatsappPhone = customer?.phone ? normalizeWhatsappPhone(customer.phone) : null;
   async function downloadInvoice() {
     if (invoiceBusy || !customer) return;
-    setInvoiceBusy(true); setInvoiceError("");
+    setInvoiceBusy(true); setInvoiceError(""); setInvoiceNotice("");
     try { await downloadInvoicePdf(sale, business, customer, payments); }
     catch (err) { setInvoiceError(errorText(err)); }
     finally { setInvoiceBusy(false); }
   }
-  function sendWhatsapp() {
-    if (!customer || !whatsappPhone) return;
-    const url = whatsappShareUrl(customer.phone, buildInvoiceMessage(sale, business, customer, payments));
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
+  async function sendWhatsapp() {
+    if (invoiceBusy || !customer) return;
+    setInvoiceBusy(true); setInvoiceError(""); setInvoiceNotice("");
+    try {
+      const result = await sharePdfOnWhatsapp(sale, business, customer, payments);
+      if (!result.shared) setInvoiceNotice(whatsappPhone ? "Invoice downloaded and WhatsApp opened — attach the file to send it." : "Invoice downloaded. Add this customer's phone number to open their WhatsApp chat automatically.");
+    } catch (err) { setInvoiceError(errorText(err)); }
+    finally { setInvoiceBusy(false); }
   }
   const history = payments.filter(p => p.sale_id === sale.id && !p.deleted_at).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   const total = saleTotal(sale.items);
@@ -237,8 +273,9 @@ function SaleDetail({ sale, business, customer, accounts, payments, canWrite, on
     <div className="bz-detail-items">{sale.items.map(item => <div className="bz-detail-item" key={item.id}><span>{item.name} × {item.quantity}</span><span>{money(itemTotal(item))} · profit {money(itemProfit(item))}</span></div>)}</div>
     <div className="bz-detail-totals"><div><span>Total sale</span><strong>{money(total)}</strong></div><div><span>Total cost</span><strong>{money(cost)}</strong></div><div className="profit"><span>Profit</span><strong>{money(profit)}</strong></div><div className="outstanding"><span>{remaining > 0 ? "Still owed" : "Paid"}</span><strong>{remaining > 0 ? money(remaining) : money(paid)}</strong></div></div>
     {sale.notes && <p style={{ fontSize: 14, color: "#7984a8", marginTop: -8 }}>{sale.notes}</p>}
-    {!confirmDelete && <div className="bz-dialog-actions" style={{ justifyContent: "flex-start", borderTop: 0, paddingTop: 0, marginTop: 10, flexWrap: "wrap" }}>{remaining > 0 && !recording && <Button disabled={busy || !canWrite} onClick={() => { setRecording(true); setDeletingPaymentId(null); setError(""); }}><Plus />Record payment</Button>}<Button variant="outline" disabled={busy || !canWrite} onClick={onEdit}><Pencil />Edit sale</Button><Button variant="outline" disabled={invoiceBusy || !customer} onClick={downloadInvoice}>{invoiceBusy ? <LoaderCircle className="animate-spin" /> : <Download />}Download invoice</Button><Button variant="outline" disabled={!customer || !whatsappPhone} title={customer && !whatsappPhone ? "Add this customer's phone number first" : undefined} onClick={sendWhatsapp}><MessageCircle />Send on WhatsApp</Button><Button variant="ghost" disabled={busy || !canWrite} onClick={() => { setConfirmDelete(true); setRecording(false); setError(""); }}><Trash2 />Delete</Button></div>}
+    {!confirmDelete && <div className="bz-dialog-actions" style={{ justifyContent: "flex-start", borderTop: 0, paddingTop: 0, marginTop: 10, flexWrap: "wrap" }}>{remaining > 0 && !recording && <Button disabled={busy || !canWrite} onClick={() => { setRecording(true); setDeletingPaymentId(null); setError(""); }}><Plus />Record payment</Button>}<Button variant="outline" disabled={busy || !canWrite} onClick={onEdit}><Pencil />Edit sale</Button><Button variant="outline" disabled={invoiceBusy || !customer} onClick={downloadInvoice}>{invoiceBusy ? <LoaderCircle className="animate-spin" /> : <Download />}Download invoice</Button><Button variant="outline" disabled={invoiceBusy || !customer} onClick={sendWhatsapp}>{invoiceBusy ? <LoaderCircle className="animate-spin" /> : <MessageCircle />}Send on WhatsApp</Button><Button variant="ghost" disabled={busy || !canWrite} onClick={() => { setConfirmDelete(true); setRecording(false); setError(""); }}><Trash2 />Delete</Button></div>}
     {invoiceError && <p className="error-message" role="alert">{invoiceError}</p>}
+    {invoiceNotice && <p className="bz-form-hint">{invoiceNotice}</p>}
     {confirmDelete && <div className="bz-delete-confirm"><p>Delete this {money(total)} sale{history.length ? ` and its ${history.length} recorded ${history.length === 1 ? "payment" : "payments"}` : ""}? This cannot be undone.</p><div><Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirmDelete(false)}>Keep sale</Button><Button variant="destructive" size="sm" disabled={busy || !canWrite} onClick={() => mutate(onDelete)}>{busy && <LoaderCircle className="animate-spin" />}Delete sale</Button></div></div>}
     {recording && remaining > 0 && <section style={{ marginTop: 18 }}><form onSubmit={submitPayment} className="bz-form"><fieldset className="bz-fieldset" disabled={busy || !canWrite}><label>Payment amount <span className="field-optional">PKR, up to {money(remaining)}</span><Input name="amount" inputMode="decimal" placeholder="0.00" defaultValue={(remaining / 100).toFixed(2)} maxLength={32} required autoFocus /></label><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 15 }}><label>Date received<Input type="date" name="date" defaultValue={today() < sale.date ? sale.date : today()} min={sale.date} max="9999-12-31" required /></label><label>Payment method<Select aria-label="Payment method" name="payment_method" defaultValue="Cash">{paymentMethods.map(method => <option key={method}>{method}</option>)}</Select></label></div><AccountSelect accounts={accounts} /><label>Notes <span className="field-optional">optional</span><textarea name="notes" maxLength={500} rows={2} /></label></fieldset><div className="bz-dialog-actions"><Button variant="outline" disabled={busy} onClick={() => { setRecording(false); setError(""); }}>Cancel</Button><Button type="submit" disabled={busy || !canWrite}>{busy && <LoaderCircle className="animate-spin" />}Save payment</Button></div></form></section>}
     {error && <p className="error-message" role="alert">{error}</p>}

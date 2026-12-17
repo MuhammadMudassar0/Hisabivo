@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { requestUuid } from "@/lib/ids";
 import { recordDemoChange } from "@/lib/demo-recovery";
-import { validateBusiness, validateCustomer, validateSale, validateSalePayment, type Business, type BusinessInput, type Customer, type CustomerInput, type Sale, type SaleInput, type SalePayment, type SalePaymentInput } from "@/lib/sales";
-import { deleteSale, deleteSalePayment, fetchSales, saveBusiness, saveCustomer, saveSale, saveSalePayment } from "@/lib/sales-store";
+import { validateBusiness, validateCustomer, validateSale, validateSalePayment, validateStockPurchase, type Business, type BusinessInput, type Customer, type CustomerInput, type Sale, type SaleInput, type SalePayment, type SalePaymentInput, type StockPurchase, type StockPurchaseInput } from "@/lib/sales";
+import { deleteSale, deleteSalePayment, deleteStockPurchase, fetchSales, saveBusiness, saveCustomer, saveSale, saveSalePayment, saveStockPurchase } from "@/lib/sales-store";
 
 function message(error: unknown) {
   return error && typeof error === "object" && "message" in error ? String(error.message) : "Your business records could not be loaded. Please try again.";
@@ -15,6 +15,7 @@ export function useSales(userId: string, demo: boolean, readOnly = false, scopeK
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   const [payments, setPayments] = useState<SalePayment[]>([]);
+  const [purchases, setPurchases] = useState<StockPurchase[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [storageWarning, setStorageWarning] = useState("");
@@ -25,12 +26,12 @@ export function useSales(userId: string, demo: boolean, readOnly = false, scopeK
 
   useEffect(() => {
     let active = true;
-    setReady(false); setError(""); setBusinesses([]); setCustomers([]); setSales([]); setPayments([]); setStorageWarning("");
+    setReady(false); setError(""); setBusinesses([]); setCustomers([]); setSales([]); setPayments([]); setPurchases([]); setStorageWarning("");
     if (demo) {
       try {
         const raw = window.localStorage.getItem(storageKey);
-        const data = raw ? JSON.parse(raw) : { businesses: [], customers: [], sales: [], payments: [] };
-        if (!Array.isArray(data.businesses) || !Array.isArray(data.customers) || !Array.isArray(data.sales) || !Array.isArray(data.payments)) throw new Error("Invalid demo business data.");
+        const data = raw ? JSON.parse(raw) : { businesses: [], customers: [], sales: [], payments: [], purchases: [] };
+        if (!Array.isArray(data.businesses) || !Array.isArray(data.customers) || !Array.isArray(data.sales) || !Array.isArray(data.payments) || !Array.isArray(data.purchases || [])) throw new Error("Invalid demo business data.");
         for (const business of data.businesses) { validateBusiness(business); if (typeof business.id !== "string" || typeof business.created_at !== "string") throw new Error("Invalid demo business."); }
         for (const customer of data.customers) { validateCustomer(customer); if (typeof customer.id !== "string" || typeof customer.created_at !== "string") throw new Error("Invalid demo customer."); }
         for (const sale of data.sales) { validateSale(sale); if (typeof sale.id !== "string" || typeof sale.created_at !== "string") throw new Error("Invalid demo sale."); }
@@ -39,13 +40,14 @@ export function useSales(userId: string, demo: boolean, readOnly = false, scopeK
           if (!sale || typeof payment.id !== "string" || typeof payment.created_at !== "string") throw new Error("Invalid demo payment.");
           validateSalePayment(payment, sale, data.payments.filter((row: SalePayment) => row.id !== payment.id));
         }
-        setBusinesses(data.businesses); setCustomers(data.customers); setSales(data.sales); setPayments(data.payments); setReady(true);
+        for (const purchase of data.purchases || []) { validateStockPurchase(purchase); if (typeof purchase.id !== "string" || typeof purchase.created_at !== "string") throw new Error("Invalid demo stock purchase."); }
+        setBusinesses(data.businesses); setCustomers(data.customers); setSales(data.sales); setPayments(data.payments); setPurchases(data.purchases || []); setReady(true);
       } catch {
         setError("Your browser’s saved business demo could not be opened. Clear the demo records in Settings to start again.");
       }
     } else {
       fetchSales(userId).then(data => {
-        if (active) { setBusinesses(data.businesses); setCustomers(data.customers); setSales(data.sales); setPayments(data.payments); setReady(true); }
+        if (active) { setBusinesses(data.businesses); setCustomers(data.customers); setSales(data.sales); setPayments(data.payments); setPurchases(data.purchases); setReady(true); }
       }).catch(err => { if (active) setError(message(err)); });
     }
     return () => { active = false; };
@@ -53,9 +55,9 @@ export function useSales(userId: string, demo: boolean, readOnly = false, scopeK
 
   useEffect(() => {
     if (!demo || !ready || storageWarning) return;
-    try { window.localStorage.setItem(storageKey, JSON.stringify({ businesses, customers, sales, payments })); }
+    try { window.localStorage.setItem(storageKey, JSON.stringify({ businesses, customers, sales, payments, purchases })); }
     catch { setStorageWarning("Your browser could not save business demo changes. They will last only for this visit."); }
-  }, [businesses, customers, sales, payments, demo, ready, storageWarning, storageKey]);
+  }, [businesses, customers, sales, payments, purchases, demo, ready, storageWarning, storageKey]);
 
   async function mutate(action: () => Promise<void>) {
     if (readOnly) throw new Error("This workspace is read-only.");
@@ -128,14 +130,29 @@ export function useSales(userId: string, demo: boolean, readOnly = false, scopeK
       setPayments(rows => rows.filter(payment => payment.id !== id));
     });
   }
+  async function savePurchase(input: StockPurchaseInput) {
+    validateStockPurchase(input);
+    await mutate(async () => {
+      const saved = demo ? { ...input, supplier: input.supplier.trim(), notes: input.notes.trim(), id: requestUuid(), created_at: new Date().toISOString() } : await saveStockPurchase(userId, input);
+      if (demo) recordDemoChange("ledger_stock_purchases", saved.id, "created", null, saved);
+      setPurchases(rows => [...rows, saved]);
+    });
+  }
+  async function removePurchase(id: string) {
+    await mutate(async () => {
+      if (!demo) await deleteStockPurchase(userId, id);
+      else { const row = purchases.find(p => p.id === id); if (row) recordDemoChange("ledger_stock_purchases", id, "deleted", row, null); }
+      setPurchases(rows => rows.filter(purchase => purchase.id !== id));
+    });
+  }
   function clearDemo() {
     if (!demo || lock.current) return;
-    setBusinesses([]); setCustomers([]); setSales([]); setPayments([]); setError(""); setReady(true);
+    setBusinesses([]); setCustomers([]); setSales([]); setPayments([]); setPurchases([]); setError(""); setReady(true);
     try { window.localStorage.removeItem(storageKey); setStorageWarning(""); }
     catch { setStorageWarning("Your browser could not clear saved business data. The records are cleared for this visit only."); }
   }
-  return { businesses, customers, sales, payments, ready, loading: !ready && !error, error, storageWarning, busy,
+  return { businesses, customers, sales, payments, purchases, ready, loading: !ready && !error, error, storageWarning, busy,
     retry: () => { if (!lock.current) setAttempt(value => value + 1); },
     saveBusiness: saveBusinessRecord, archiveBusiness, saveCustomer: saveCustomerRecord, archiveCustomer,
-    saveSale: saveSaleRecord, removeSale, savePayment, removePayment, clearDemo };
+    saveSale: saveSaleRecord, removeSale, savePayment, removePayment, savePurchase, removePurchase, clearDemo };
 }

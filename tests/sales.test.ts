@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  businessSummary, customerBalance, itemCost, itemProfit, itemTotal, saleCost, salePaid, saleProfit, saleRemaining, saleStatus, saleTotal,
-  validateBusiness, validateCustomer, validateSale, validateSaleItem, validateSalePayment,
-  type Sale, type SaleItem, type SaleItemInput, type SalePayment,
+  businessStockInvested, businessStockSummary, businessSummary, customerBalance, itemCost, itemProfit, itemTotal, saleCost, salePaid, saleProfit, saleRemaining, saleStatus, saleTotal,
+  validateBusiness, validateCustomer, validateSale, validateSaleItem, validateSalePayment, validateStockPurchase,
+  type Sale, type SaleItem, type SaleItemInput, type SalePayment, type StockPurchase, type StockPurchaseInput,
 } from "../lib/sales";
 
 const item = (name: string, quantity: number, cost: number, price: number): SaleItem => ({ id: name, name, quantity, cost_price_paisa: cost, sale_price_paisa: price });
@@ -68,4 +68,29 @@ test("a deleted sale and a deleted payment are excluded from balances and summar
   const deletedPayment = { ...payment("p1", "s1", 5000), deleted_at: "2026-11-11" };
   assert.equal(salePaid("s1", [deletedPayment]), 0);
   assert.equal(saleRemaining(record, [deletedPayment]), 10000);
+});
+test("stock purchases reject bad businesses, dates, amounts and overlong text", () => {
+  const base: StockPurchaseInput = { business_id: "biz", account_id: null, date: "2026-11-01", amount_paisa: 50000, supplier: "Karachi Wholesale", notes: "" };
+  validateStockPurchase(base);
+  assert.throws(() => validateStockPurchase({ ...base, business_id: "" }), /business/);
+  assert.throws(() => validateStockPurchase({ ...base, date: "not-a-date" }), /valid date/);
+  assert.throws(() => validateStockPurchase({ ...base, amount_paisa: 0 }), /positive amount/);
+  assert.throws(() => validateStockPurchase({ ...base, amount_paisa: -1 }), /positive amount/);
+  assert.throws(() => validateStockPurchase({ ...base, supplier: "a".repeat(101) }), /Supplier/);
+  assert.throws(() => validateStockPurchase({ ...base, notes: "a".repeat(501) }), /Notes/);
+});
+test("invested capital is totalled per business and a deleted purchase is excluded", () => {
+  const purchase = (id: string, businessId: string, amount: number, deleted = false): StockPurchase => ({ id, business_id: businessId, account_id: null, date: "2026-11-02", amount_paisa: amount, supplier: "", notes: "", created_at: "2026-11-02T00:00:00Z", deleted_at: deleted ? "2026-11-05" : null });
+  const purchases = [purchase("sp1", "biz", 30000), purchase("sp2", "biz", 20000), purchase("sp3", "other-biz", 99999), purchase("sp4", "biz", 10000, true)];
+  assert.equal(businessStockInvested("biz", purchases), 50000);
+  assert.equal(businessStockInvested("other-biz", purchases), 99999);
+});
+test("business stock summary combines sales profit with invested capital and estimates unsold stock", () => {
+  const sales = [sale("s1", [item("Rice", 2, 8000, 10000)])];
+  const purchase = (id: string, amount: number): StockPurchase => ({ id, business_id: "biz", account_id: null, date: "2026-11-02", amount_paisa: amount, supplier: "", notes: "", created_at: "2026-11-02T00:00:00Z" });
+  const summary = businessStockSummary("biz", sales, [], [purchase("sp1", 50000)]);
+  assert.equal(summary.revenue, 20000); assert.equal(summary.cost, 16000); assert.equal(summary.profit, 4000);
+  assert.equal(summary.invested, 50000); assert.equal(summary.unsold, 34000);
+  const overSold = businessStockSummary("biz", sales, [], [purchase("sp1", 10000)]);
+  assert.equal(overSold.unsold, 0);
 });

@@ -1734,7 +1734,7 @@ create trigger ledger_sale_payment_guard before insert or update on public.ledge
 -- Only this function and ledger_delete_sale may write ledger_sales/ledger_sale_items.
 create or replace function public.ledger_save_sale(p_id uuid,p_business uuid,p_customer uuid,p_date date,p_payment_method text,p_notes text,p_items jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare owner uuid:=auth.uid();ws uuid:=public.ledger_current_workspace();sale_id uuid;item record;computed_total numeric:=0;item_count int;already_paid numeric;earliest_payment date;result jsonb;existing public.ledger_sales%rowtype;
+declare owner uuid:=auth.uid();ws uuid:=public.ledger_current_workspace();v_sale_id uuid;item record;computed_total numeric:=0;item_count int;already_paid numeric;earliest_payment date;result jsonb;existing public.ledger_sales%rowtype;
 begin
  perform public.ledger_assert_workspace_owner();
  if p_date is null or p_date<'1900-01-01' or p_date>'9999-12-31' then raise exception 'Choose a valid date.';end if;
@@ -1755,7 +1755,7 @@ begin
  if not exists(select 1 from public.ledger_businesses where id=p_business and user_id=owner and workspace_id=ws) then raise exception 'Choose a business from this workspace.' using errcode='42501';end if;
  if not exists(select 1 from public.ledger_customers where id=p_customer and user_id=owner and workspace_id=ws and business_id=p_business) then raise exception 'Choose a customer that belongs to this business.' using errcode='42501';end if;
  if p_id is null then
-  insert into public.ledger_sales(user_id,business_id,customer_id,date,payment_method,notes) values(owner,p_business,p_customer,p_date,p_payment_method,trim(p_notes)) returning id into sale_id;
+  insert into public.ledger_sales(user_id,business_id,customer_id,date,payment_method,notes) values(owner,p_business,p_customer,p_date,p_payment_method,trim(p_notes)) returning id into v_sale_id;
  else
   select * into existing from public.ledger_sales where id=p_id and user_id=owner and workspace_id=ws for update;
   if not found or existing.deleted_at is not null then raise exception 'This sale is unavailable in your workspace.' using errcode='42501';end if;
@@ -1765,13 +1765,13 @@ begin
   if earliest_payment is not null and p_date>earliest_payment then raise exception 'The sale date cannot be after a recorded payment.';end if;
   delete from public.ledger_sale_items where sale_id=p_id;
   update public.ledger_sales set business_id=p_business,customer_id=p_customer,date=p_date,payment_method=p_payment_method,notes=trim(p_notes) where id=p_id;
-  sale_id:=p_id;
+  v_sale_id:=p_id;
  end if;
  insert into public.ledger_sale_items(user_id,sale_id,name,quantity,cost_price_paisa,sale_price_paisa)
-  select owner,sale_id,trim(x.name),x.quantity,x.cost_price_paisa,x.sale_price_paisa from jsonb_to_recordset(p_items) as x(name text,quantity integer,cost_price_paisa bigint,sale_price_paisa bigint);
+  select owner,v_sale_id,trim(x.name),x.quantity,x.cost_price_paisa,x.sale_price_paisa from jsonb_to_recordset(p_items) as x(name text,quantity integer,cost_price_paisa bigint,sale_price_paisa bigint);
  select jsonb_build_object('id',s.id,'business_id',s.business_id,'customer_id',s.customer_id,'date',s.date,'payment_method',s.payment_method,'notes',s.notes,'created_at',s.created_at,
    'items',coalesce((select jsonb_agg(jsonb_build_object('id',i.id,'name',i.name,'quantity',i.quantity,'cost_price_paisa',i.cost_price_paisa,'sale_price_paisa',i.sale_price_paisa) order by i.created_at) from public.ledger_sale_items i where i.sale_id=s.id),'[]'::jsonb))
-  into result from public.ledger_sales s where s.id=sale_id;
+  into result from public.ledger_sales s where s.id=v_sale_id;
  return result;
 end $$;
 revoke all on function public.ledger_save_sale(uuid,uuid,uuid,date,text,text,jsonb) from public,anon;
@@ -1786,6 +1786,52 @@ begin
 end $$;
 revoke all on function public.ledger_delete_sale(uuid) from public,anon;
 grant execute on function public.ledger_delete_sale(uuid) to authenticated;
+
+notify pgrst,'reload schema';
+commit;
+
+
+-- 20261218_stock_purchases.sql
+-- Tracks cash a business owner has put into buying stock, separate from the
+-- cost recorded per sale item. Install after 20261217_sales.sql.
+begin;
+
+create table if not exists public.ledger_stock_purchases (
+ id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.ledger_workspaces(id) on delete cascade,
+ user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+ business_id uuid not null, account_id uuid references public.ledger_accounts(id),
+ date date not null check(date between '1900-01-01' and '9999-12-31'),
+ amount_paisa bigint not null check(amount_paisa between 1 and 99999999999),
+ supplier text not null default '' check(char_length(supplier)<=100),
+ notes text not null default '' check(char_length(notes)<=500),
+ deleted_at timestamptz, created_at timestamptz not null default now(),
+ foreign key(business_id,user_id) references public.ledger_businesses(id,user_id) on delete cascade
+);
+create index if not exists ledger_stock_purchases_business_date on public.ledger_stock_purchases(business_id,date);
+create index if not exists ledger_stock_purchases_owner_date on public.ledger_stock_purchases(user_id,date);
+
+-- business_id is already a recognised parent key in ledger_financial_workspace_guard
+-- (added by 20261217_sales.sql), so no shared-function changes are needed here.
+alter table public.ledger_stock_purchases enable row level security;
+revoke all on public.ledger_stock_purchases from public,anon;
+grant select,insert,update on public.ledger_stock_purchases to authenticated;
+
+drop policy if exists ledger_workspace_read on public.ledger_stock_purchases;
+drop policy if exists ledger_workspace_insert on public.ledger_stock_purchases;
+drop policy if exists ledger_workspace_update on public.ledger_stock_purchases;
+drop policy if exists ledger_workspace_delete on public.ledger_stock_purchases;
+create policy ledger_workspace_read on public.ledger_stock_purchases for select to authenticated using(public.ledger_can_read_workspace(user_id,workspace_id));
+create policy ledger_workspace_insert on public.ledger_stock_purchases for insert to authenticated with check(public.ledger_can_write_owner(user_id,workspace_id));
+create policy ledger_workspace_update on public.ledger_stock_purchases for update to authenticated using(public.ledger_can_write_owner(user_id,workspace_id)) with check(public.ledger_can_write_owner(user_id,workspace_id));
+create policy ledger_workspace_delete on public.ledger_stock_purchases for delete to authenticated using(public.ledger_can_write_owner(user_id,workspace_id));
+
+drop trigger if exists a_ledger_workspace_scope on public.ledger_stock_purchases;
+create trigger a_ledger_workspace_scope before insert or update or delete on public.ledger_stock_purchases for each row execute function public.ledger_financial_workspace_guard();
+
+-- Reuses the existing account-assignment guard (ownership, archived and workspace
+-- checks against the row's date), same as sale payments.
+drop trigger if exists ledger_account_assignment on public.ledger_stock_purchases;
+create trigger ledger_account_assignment before insert or update on public.ledger_stock_purchases for each row execute function public.ledger_guard_account_assignment();
 
 notify pgrst,'reload schema';
 commit;

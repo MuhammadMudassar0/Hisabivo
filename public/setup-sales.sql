@@ -164,7 +164,7 @@ create trigger ledger_sale_payment_guard before insert or update on public.ledge
 -- Only this function and ledger_delete_sale may write ledger_sales/ledger_sale_items.
 create or replace function public.ledger_save_sale(p_id uuid,p_business uuid,p_customer uuid,p_date date,p_payment_method text,p_notes text,p_items jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare owner uuid:=auth.uid();ws uuid:=public.ledger_current_workspace();sale_id uuid;item record;computed_total numeric:=0;item_count int;already_paid numeric;earliest_payment date;result jsonb;existing public.ledger_sales%rowtype;
+declare owner uuid:=auth.uid();ws uuid:=public.ledger_current_workspace();v_sale_id uuid;item record;computed_total numeric:=0;item_count int;already_paid numeric;earliest_payment date;result jsonb;existing public.ledger_sales%rowtype;
 begin
  perform public.ledger_assert_workspace_owner();
  if p_date is null or p_date<'1900-01-01' or p_date>'9999-12-31' then raise exception 'Choose a valid date.';end if;
@@ -185,7 +185,7 @@ begin
  if not exists(select 1 from public.ledger_businesses where id=p_business and user_id=owner and workspace_id=ws) then raise exception 'Choose a business from this workspace.' using errcode='42501';end if;
  if not exists(select 1 from public.ledger_customers where id=p_customer and user_id=owner and workspace_id=ws and business_id=p_business) then raise exception 'Choose a customer that belongs to this business.' using errcode='42501';end if;
  if p_id is null then
-  insert into public.ledger_sales(user_id,business_id,customer_id,date,payment_method,notes) values(owner,p_business,p_customer,p_date,p_payment_method,trim(p_notes)) returning id into sale_id;
+  insert into public.ledger_sales(user_id,business_id,customer_id,date,payment_method,notes) values(owner,p_business,p_customer,p_date,p_payment_method,trim(p_notes)) returning id into v_sale_id;
  else
   select * into existing from public.ledger_sales where id=p_id and user_id=owner and workspace_id=ws for update;
   if not found or existing.deleted_at is not null then raise exception 'This sale is unavailable in your workspace.' using errcode='42501';end if;
@@ -195,13 +195,13 @@ begin
   if earliest_payment is not null and p_date>earliest_payment then raise exception 'The sale date cannot be after a recorded payment.';end if;
   delete from public.ledger_sale_items where sale_id=p_id;
   update public.ledger_sales set business_id=p_business,customer_id=p_customer,date=p_date,payment_method=p_payment_method,notes=trim(p_notes) where id=p_id;
-  sale_id:=p_id;
+  v_sale_id:=p_id;
  end if;
  insert into public.ledger_sale_items(user_id,sale_id,name,quantity,cost_price_paisa,sale_price_paisa)
-  select owner,sale_id,trim(x.name),x.quantity,x.cost_price_paisa,x.sale_price_paisa from jsonb_to_recordset(p_items) as x(name text,quantity integer,cost_price_paisa bigint,sale_price_paisa bigint);
+  select owner,v_sale_id,trim(x.name),x.quantity,x.cost_price_paisa,x.sale_price_paisa from jsonb_to_recordset(p_items) as x(name text,quantity integer,cost_price_paisa bigint,sale_price_paisa bigint);
  select jsonb_build_object('id',s.id,'business_id',s.business_id,'customer_id',s.customer_id,'date',s.date,'payment_method',s.payment_method,'notes',s.notes,'created_at',s.created_at,
    'items',coalesce((select jsonb_agg(jsonb_build_object('id',i.id,'name',i.name,'quantity',i.quantity,'cost_price_paisa',i.cost_price_paisa,'sale_price_paisa',i.sale_price_paisa) order by i.created_at) from public.ledger_sale_items i where i.sale_id=s.id),'[]'::jsonb))
-  into result from public.ledger_sales s where s.id=sale_id;
+  into result from public.ledger_sales s where s.id=v_sale_id;
  return result;
 end $$;
 revoke all on function public.ledger_save_sale(uuid,uuid,uuid,date,text,text,jsonb) from public,anon;
