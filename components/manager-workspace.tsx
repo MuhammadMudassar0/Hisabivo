@@ -13,6 +13,8 @@ type Row = { name: string; quantity: string; cost_price: string; sale_price: str
 const blankRow = (): Row => ({ name: "", quantity: "1", cost_price: "", sale_price: "" });
 
 export default function ManagerWorkspace({ workspace, onExit }: { workspace: WorkspaceContext; onExit: () => void }) {
+  const businesses = workspace.businesses || [];
+  const [businessId, setBusinessId] = useState(businesses[0]?.id || "");
   const [customers, setCustomers] = useState<ManagerCustomer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -23,13 +25,13 @@ export default function ManagerWorkspace({ workspace, onExit }: { workspace: Wor
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    let active = true; setLoading(true); setError("");
-    fetchManagerCustomers(workspace.id).then(list => { if (active) { setCustomers(list.filter(c => !c.archived)); if (!customerId && list.length) setCustomerId(list.find(c => !c.archived)?.id || ""); } })
+    let active = true; setLoading(true); setError(""); setCustomerId("");
+    if (!businessId) { setCustomers([]); setLoading(false); return; }
+    fetchManagerCustomers(workspace.id, businessId).then(list => { if (active) { setCustomers(list.filter(c => !c.archived)); setCustomerId(list.find(c => !c.archived)?.id || ""); } })
       .catch(err => { if (active) setError(err instanceof Error ? err.message : "Customers could not be loaded."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspace.id, revision]);
+  }, [workspace.id, businessId, revision]);
 
   async function run(work: () => Promise<unknown>, success: string) {
     setBusy(true); setError(""); setNotice("");
@@ -41,7 +43,7 @@ export default function ManagerWorkspace({ workspace, onExit }: { workspace: Wor
   async function addCustomer(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const f = new FormData(e.currentTarget); const form = e.currentTarget;
     await run(async () => {
-      const created = await addManagerCustomer(workspace.id, String(f.get("name") || ""), String(f.get("phone") || ""), String(f.get("notes") || ""));
+      const created = await addManagerCustomer(workspace.id, businessId, String(f.get("name") || ""), String(f.get("phone") || ""), String(f.get("notes") || ""));
       setCustomers(list => [...list, created].sort((a, b) => a.name.localeCompare(b.name)));
       setCustomerId(created.id); form.reset();
     }, "Customer added.");
@@ -57,7 +59,7 @@ export default function ManagerWorkspace({ workspace, onExit }: { workspace: Wor
     const items = rows.map(r => ({ name: r.name.trim(), quantity: Number(r.quantity) || 0, cost_price_paisa: parseAmount(r.cost_price || "0"), sale_price_paisa: parseAmount(r.sale_price || "0") })).filter(i => i.name);
     if (!items.length) { setError("Add at least one item."); return; }
     await run(async () => {
-      await recordManagerSale(workspace.id, customerId, String(f.get("date")), String(f.get("payment_method")), String(f.get("notes") || ""), items);
+      await recordManagerSale(workspace.id, businessId, customerId, String(f.get("date")), String(f.get("payment_method")), String(f.get("notes") || ""), items);
       setRows([blankRow()]); form.reset();
     }, "Sale recorded.");
   }
@@ -65,13 +67,15 @@ export default function ManagerWorkspace({ workspace, onExit }: { workspace: Wor
   async function addStock(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const f = new FormData(e.currentTarget); const form = e.currentTarget;
     await run(async () => {
-      await addManagerStockPurchase(workspace.id, String(f.get("date")), parseAmount(String(f.get("amount") || "0")), String(f.get("supplier") || ""), String(f.get("notes") || ""));
+      await addManagerStockPurchase(workspace.id, businessId, String(f.get("date")), parseAmount(String(f.get("amount") || "0")), String(f.get("supplier") || ""), String(f.get("notes") || ""));
       form.reset();
     }, "Stock purchase logged.");
   }
 
   return <div className="manager-workspace">
-    <section className="tw-context"><span className="tw-icon"><Building2 /></span><div><span className="tw-eyebrow">MANAGER ACCESS</span><h2>{workspace.business_name || workspace.name}</h2><p>You can add customers, sales and stock purchases for this business. Payments, balances, profit and other businesses are not shown here.</p></div><span className="tw-role"><ShieldCheck size={15} />manager</span></section>
+    <section className="tw-context"><span className="tw-icon"><Building2 /></span><div><span className="tw-eyebrow">MANAGER ACCESS</span><h2>{workspace.name}</h2><p>You can add customers, sales and stock purchases for the businesses below. Payments, balances, profit and other businesses are not shown here.</p></div><span className="tw-role"><ShieldCheck size={15} />manager</span></section>
+    {!businesses.length ? <p className="error-message" role="alert">You have not been assigned to any business yet. Ask the workspace owner to add you to one.</p> : <>
+    {businesses.length > 1 && <label className="mg-business-switch">Business<Select value={businessId} onChange={e => setBusinessId(e.target.value)}>{businesses.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></label>}
     {error && <p className="error-message" role="alert">{error}</p>}{notice && <p className="success-message tw-notice" role="status">{notice}</p>}
     {loading ? <p><LoaderCircle className="animate-spin" size={18} /> Loading…</p> : <div className="tw-grid">
       <section className="tw-card"><div className="tw-section-heading"><span className="tw-icon"><UserPlus /></span><div><h2>Add a customer</h2><p>Add someone before recording a sale for them.</p></div></div>
@@ -114,6 +118,7 @@ export default function ManagerWorkspace({ workspace, onExit }: { workspace: Wor
         <Button type="submit" disabled={busy}><Plus />Log purchase</Button>
       </fieldset></form>
     </section>
+    </>}
     <Button variant="ghost" onClick={onExit}>Sign out</Button>
   </div>;
 }

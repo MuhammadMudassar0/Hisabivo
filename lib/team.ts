@@ -2,9 +2,9 @@ import { normalizeEntry, validateEntry, type EntryInput } from "./ledger";
 
 export type WorkspaceRole = "owner" | "accountant" | "staff" | "manager";
 export type WorkspaceKind = "personal" | "business";
-export type WorkspaceContext = { id: string; owner_id: string; name: string; kind: WorkspaceKind; role: WorkspaceRole; is_default: boolean; business_id?: string | null; business_name?: string | null };
-export type TeamMember = { id: string; workspace_id: string; user_id: string; email: string; role: "accountant" | "staff" | "manager"; business_id?: string | null; created_at: string };
-export type WorkspaceInvite = { id: string; workspace_id: string; email: string; role: "accountant" | "staff" | "manager"; business_id?: string | null; token: string; expires_at: string; accepted_by: string | null; cancelled_at: string | null; created_at: string; workspace_name?: string };
+export type WorkspaceContext = { id: string; owner_id: string; name: string; kind: WorkspaceKind; role: WorkspaceRole; is_default: boolean; businesses?: { id: string; name: string }[] };
+export type TeamMember = { id: string; workspace_id: string; user_id: string; email: string; role: "accountant" | "staff" | "manager"; business_ids?: string[] | null; created_at: string };
+export type WorkspaceInvite = { id: string; workspace_id: string; email: string; role: "accountant" | "staff" | "manager"; business_ids?: string[] | null; token: string; expires_at: string; accepted_by: string | null; cancelled_at: string | null; created_at: string; workspace_name?: string };
 export type EntryProposal = { id: string; workspace_id: string; owner_id: string; user_id: string; type: "income" | "expense"; amount_paisa: number; category: string; description: string; date: string; payment_method: EntryInput["payment_method"]; notes: string; status: "pending" | "approved" | "rejected"; transaction_id: string | null; decision_notes: string; decided_at: string | null; created_at: string };
 export function validateWorkspace(name: string, kind: WorkspaceKind) {
   if (typeof name !== "string" || !name.trim() || name.trim().length > 100) throw new Error("Enter a workspace name with 1–100 characters.");

@@ -30,8 +30,8 @@ export async function fetchTeam(workspaceId: string) {
 export async function fetchIncomingInvites(): Promise<WorkspaceInvite[]> {
   const { data, error } = await supabase().rpc("ledger_incoming_team_invites"); check(error); return (data || []) as WorkspaceInvite[];
 }
-export async function inviteToWorkspace(workspaceId: string, email: string, role: "accountant" | "staff" | "manager", businessId: string | null = null): Promise<WorkspaceInvite> {
-  validateTeamRole(role); const { data, error } = await supabase().rpc("ledger_invite_workspace", { p_workspace: workspaceId, p_email: normalizeInviteEmail(email), p_role: role, p_business: role === "manager" ? businessId : null }); check(error); return data as WorkspaceInvite;
+export async function inviteToWorkspace(workspaceId: string, email: string, role: "accountant" | "staff" | "manager", businessIds: string[] = []): Promise<WorkspaceInvite> {
+  validateTeamRole(role); const { data, error } = await supabase().rpc("ledger_invite_workspace", { p_workspace: workspaceId, p_email: normalizeInviteEmail(email), p_role: role, p_businesses: role === "manager" ? businessIds : null }); check(error); return data as WorkspaceInvite;
 }
 export async function fetchWorkspaceBusinesses(workspaceId: string): Promise<{ id: string; name: string }[]> {
   const { data, error } = await supabase().from("ledger_businesses").select("id,name").eq("workspace_id", workspaceId).order("name"); check(error); return (data || []) as { id: string; name: string }[];
@@ -41,8 +41,8 @@ export async function acceptWorkspaceInvite(token: string): Promise<string> {
   const { data, error } = await supabase().rpc("ledger_accept_workspace_invite", { p_token: token }); check(error); return String(data);
 }
 export async function revokeWorkspaceInvite(inviteId: string) { const { error } = await supabase().rpc("ledger_revoke_workspace_invite", { p_invite: inviteId }); check(error); }
-export async function updateTeamMember(workspaceId: string, userId: string, role: "accountant" | "staff" | "manager", businessId: string | null = null) {
-  validateTeamRole(role); const { error } = await supabase().rpc("ledger_change_workspace_member", { p_workspace: workspaceId, p_user: userId, p_role: role, p_business: role === "manager" ? businessId : null }); check(error);
+export async function updateTeamMember(workspaceId: string, userId: string, role: "accountant" | "staff" | "manager", businessIds: string[] = []) {
+  validateTeamRole(role); const { error } = await supabase().rpc("ledger_change_workspace_member", { p_workspace: workspaceId, p_user: userId, p_role: role, p_businesses: role === "manager" ? businessIds : null }); check(error);
 }
 export async function removeTeamMember(workspaceId: string, userId: string) { const { error } = await supabase().rpc("ledger_remove_workspace_member", { p_workspace: workspaceId, p_user: userId }); check(error); }
 export async function submitTeamProposal(workspaceId: string, input: EntryInput): Promise<string> {
@@ -53,16 +53,16 @@ export async function decideTeamProposal(proposalId: string, approve: boolean, n
   if (notes.length > 500) throw new Error("Decision notes must be 500 characters or fewer.");
   const { data, error } = await supabase().rpc("ledger_decide_proposal", { p_proposal: proposalId, p_approve: approve, p_notes: notes.trim() }); check(error); return data ? String(data) : null;
 }
-export async function fetchManagerCustomers(workspaceId: string): Promise<ManagerCustomer[]> {
-  const { data, error } = await supabase().rpc("ledger_manager_list_customers", { p_workspace: workspaceId }); check(error); return (data || []) as ManagerCustomer[];
+export async function fetchManagerCustomers(workspaceId: string, businessId: string): Promise<ManagerCustomer[]> {
+  const { data, error } = await supabase().rpc("ledger_manager_list_customers", { p_workspace: workspaceId, p_business: businessId }); check(error); return (data || []) as ManagerCustomer[];
 }
-export async function addManagerCustomer(workspaceId: string, name: string, phone: string, notes: string): Promise<ManagerCustomer> {
-  const { data, error } = await supabase().rpc("ledger_manager_add_customer", { p_workspace: workspaceId, p_name: name.trim(), p_phone: phone.trim(), p_notes: notes.trim() }); check(error); return data as ManagerCustomer;
+export async function addManagerCustomer(workspaceId: string, businessId: string, name: string, phone: string, notes: string): Promise<ManagerCustomer> {
+  const { data, error } = await supabase().rpc("ledger_manager_add_customer", { p_workspace: workspaceId, p_business: businessId, p_name: name.trim(), p_phone: phone.trim(), p_notes: notes.trim() }); check(error); return data as ManagerCustomer;
 }
-export async function recordManagerSale(workspaceId: string, customerId: string, date: string, paymentMethod: string, notes: string, items: SaleItemInput[]): Promise<{ id: string; date: string; total_paisa: number; item_count: number }> {
+export async function recordManagerSale(workspaceId: string, businessId: string, customerId: string, date: string, paymentMethod: string, notes: string, items: SaleItemInput[]): Promise<{ id: string; date: string; total_paisa: number; item_count: number }> {
   items.forEach(validateSaleItem);
-  const { data, error } = await supabase().rpc("ledger_manager_record_sale", { p_workspace: workspaceId, p_customer: customerId, p_date: date, p_payment_method: paymentMethod, p_notes: notes.trim(), p_items: items.map(item => ({ name: item.name.trim(), quantity: item.quantity, cost_price_paisa: item.cost_price_paisa, sale_price_paisa: item.sale_price_paisa })) }); check(error); return data as { id: string; date: string; total_paisa: number; item_count: number };
+  const { data, error } = await supabase().rpc("ledger_manager_record_sale", { p_workspace: workspaceId, p_business: businessId, p_customer: customerId, p_date: date, p_payment_method: paymentMethod, p_notes: notes.trim(), p_items: items.map(item => ({ name: item.name.trim(), quantity: item.quantity, cost_price_paisa: item.cost_price_paisa, sale_price_paisa: item.sale_price_paisa })) }); check(error); return data as { id: string; date: string; total_paisa: number; item_count: number };
 }
-export async function addManagerStockPurchase(workspaceId: string, date: string, amountPaisa: number, supplier: string, notes: string): Promise<{ id: string; date: string; amount_paisa: number; supplier: string }> {
-  const { data, error } = await supabase().rpc("ledger_manager_add_stock_purchase", { p_workspace: workspaceId, p_date: date, p_amount: amountPaisa, p_supplier: supplier.trim(), p_notes: notes.trim() }); check(error); return data as { id: string; date: string; amount_paisa: number; supplier: string };
+export async function addManagerStockPurchase(workspaceId: string, businessId: string, date: string, amountPaisa: number, supplier: string, notes: string): Promise<{ id: string; date: string; amount_paisa: number; supplier: string }> {
+  const { data, error } = await supabase().rpc("ledger_manager_add_stock_purchase", { p_workspace: workspaceId, p_business: businessId, p_date: date, p_amount: amountPaisa, p_supplier: supplier.trim(), p_notes: notes.trim() }); check(error); return data as { id: string; date: string; amount_paisa: number; supplier: string };
 }
