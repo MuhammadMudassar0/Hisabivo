@@ -8,12 +8,13 @@ import {displayDate} from '@/lib/urdu-labels';
 import {usePakistanDate} from './use-pakistan-date';
 import {useLocale} from './locale-provider';
 import {Button} from './ui/button';
+import type {SalePayment} from '@/lib/sales';
 import '@/app/money-balances.css';
 
-type Props={accounts:Account[];entries:AccountTransaction[];loans:AccountLoan[];payments:AccountLoanPayment[];transfers:AccountTransfer[];loading?:boolean;error?:string;onManage?:()=>void;onRetry?:()=>void;compact?:boolean};
-export default function MoneyBalances({accounts,entries,loans,payments,transfers,loading=false,error='',onManage,onRetry,compact=false}:Props){
+type Props={accounts:Account[];entries:AccountTransaction[];loans:AccountLoan[];payments:AccountLoanPayment[];transfers:AccountTransfer[];salePayments?:SalePayment[];loading?:boolean;error?:string;onManage?:()=>void;onRetry?:()=>void;compact?:boolean};
+export default function MoneyBalances({accounts,entries,loans,payments,transfers,salePayments=[],loading=false,error='',onManage,onRetry,compact=false}:Props){
  const{t,locale}=useLocale(),day=usePakistanDate();
- const summary=useMemo(()=>accountBalanceSummary(accounts,accountCashMovements(entries,loans,payments,transfers),day),[accounts,entries,loans,payments,transfers,day]);
+ const summary=useMemo(()=>accountBalanceSummary(accounts,accountCashMovements(entries,loans,payments,transfers,salePayments),day),[accounts,entries,loans,payments,transfers,salePayments,day]);
  const available=!loading&&!error;
  const groups=[{key:'cash',title:t('Cash in hand','نقد رقم'),amount:summary.cash,count:summary.cashAccounts,icon:Banknote,detail:t('Your cash accounts','آپ کے نقد اکاؤنٹس')},
   {key:'bank',title:t('In bank accounts','بینک اکاؤنٹس میں'),amount:summary.bank,count:summary.bankAccounts,icon:Landmark,detail:t('All recorded bank balances','تمام درج شدہ بینک بیلنس')},

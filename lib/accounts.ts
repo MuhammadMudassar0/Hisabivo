@@ -1,5 +1,6 @@
 import { validDate, today, isExpectedExpense, type ExpensePayment, type Transaction } from "./ledger";
 import type { UdharLoan, UdharPayment } from "./udhar";
+import type { SalePayment } from "./sales";
 
 export const accountKinds = ["cash", "bank", "easypaisa", "jazzcash"] as const;
 export type Account = { id: string; user_id?: string; name: string; kind: typeof accountKinds[number]; opening_balance_paisa: number; opening_date: string; archived: boolean; created_at: string };
@@ -10,7 +11,7 @@ export type AccountRef = { account_id?: string | null };
 export type AccountTransaction = Transaction & AccountRef & { payments?: (ExpensePayment & AccountRef)[] };
 export type AccountLoan = UdharLoan & AccountRef;
 export type AccountLoanPayment = UdharPayment & AccountRef;
-export type CashMovement = { id: string; source_id: string; account_id: string | null; date: string; signed_paisa: number; kind: "income" | "expense" | "udhar" | "transfer"; description: string };
+export type CashMovement = { id: string; source_id: string; account_id: string | null; date: string; signed_paisa: number; kind: "income" | "expense" | "udhar" | "transfer" | "sale"; description: string };
 export const UNASSIGNED_ACCOUNT = "__unassigned__";
 const maxPaisa = 99_999_999_999;
 
@@ -35,7 +36,7 @@ export function sameTransfer(transfer: AccountTransfer, input: TransferInput) {
   return transfer.from_account_id === input.from_account_id && transfer.to_account_id === input.to_account_id && transfer.amount_paisa === input.amount_paisa && transfer.date === input.date && transfer.notes === input.notes.trim();
 }
 /** Explicit assignments only. Installments use the payment account, never the bill's method/account. */
-export function accountCashMovements(entries: AccountTransaction[], loans: AccountLoan[] = [], payments: AccountLoanPayment[] = [], transfers: AccountTransfer[] = []): CashMovement[] {
+export function accountCashMovements(entries: AccountTransaction[], loans: AccountLoan[] = [], payments: AccountLoanPayment[] = [], transfers: AccountTransfer[] = [], salePayments: SalePayment[] = []): CashMovement[] {
   const output: CashMovement[] = [];
   const seen = new Set<string>();
   function add(movement: CashMovement) { if (!seen.has(movement.id)) { seen.add(movement.id); output.push(movement); } }
@@ -58,6 +59,11 @@ export function accountCashMovements(entries: AccountTransaction[], loans: Accou
   for (const transfer of transfers) {
     add({ id: `transfer:${transfer.id}:out`, source_id: transfer.id, account_id: transfer.from_account_id, date: transfer.date, signed_paisa: -transfer.amount_paisa, kind: "transfer", description: transfer.notes || "Account transfer" });
     add({ id: `transfer:${transfer.id}:in`, source_id: transfer.id, account_id: transfer.to_account_id, date: transfer.date, signed_paisa: transfer.amount_paisa, kind: "transfer", description: transfer.notes || "Account transfer" });
+  }
+  // A sale never moves cash by itself; only a recorded payment against it does.
+  for (const payment of salePayments) {
+    if (payment.deleted_at) continue;
+    add({ id: `sale-payment:${payment.id}`, source_id: payment.sale_id, account_id: payment.account_id || null, date: payment.date, signed_paisa: payment.amount_paisa, kind: "sale", description: "Sale payment received" });
   }
   return output.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }
