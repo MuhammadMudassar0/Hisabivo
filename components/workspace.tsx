@@ -267,11 +267,16 @@ function WorkspaceContent({ actorId,workspace,team,readOnly=false,userId, email,
     try { await persistCategory(name, categoryType); setCategoryModal(false); }
     catch (err) { setModalError(errorText(err)); }
   }
-  async function exportPdf() {
-    if (!ready) return; if(!accounts.ready){setNotice("Open Accounts & transfers to finish loading account balances before exporting a complete statement.");return;} setExportBusy(true);
+  async function downloadPdf() {
+    if (!ready || exportBusy) throw new Error("Wait for your records to load or the current PDF to finish.");
+    if (!accounts.ready) throw new Error("Open Accounts & transfers to finish loading account balances before exporting a complete statement.");
+    setExportBusy(true);
     try { const { downloadMonthlyPdf } = await import("@/lib/pdf"); await downloadMonthlyPdf(entries, month, email, demo, udhar.ready ? { loans: udhar.loans, payments: udhar.payments } : undefined, planning.ready ? planning.occurrences : undefined,{accounts:accounts.accounts,transfers:accounts.transfers,salePayments:sales.payments,stockPurchases:sales.purchases},undefined,startDay); setNotice(udhar.ready ? "Your monthly PDF is ready, including Udhar movements." : "PDF ready. Udhar is unavailable, so this statement includes income and expenses only."); }
-    catch (err) { setNotice(`Could not create your PDF: ${errorText(err)}`); }
     finally { setExportBusy(false); }
+  }
+  async function exportPdf() {
+    try { await downloadPdf(); }
+    catch (err) { setNotice(`Could not create your PDF: ${errorText(err)}`); }
   }
   async function exit() {
     setExitBusy(true);
@@ -298,7 +303,7 @@ function WorkspaceContent({ actorId,workspace,team,readOnly=false,userId, email,
         {!readOnly && ready && accounts.ready && <DashboardSetup hasAccount={accounts.accounts.length > 0} hasEntry={entries.some(entry => !entry.deleted_at)} canWrite={canWrite && !accounts.busy} onAccounts={() => navigate("accounts")} onEntry={() => setEditor({type:"expense"})} />}
         <section className="dashboard-month" aria-label={t("Monthly summary", "ماہانہ خلاصہ")}>
           {periodPicker}
-          <MonthClosing state={closing.state} month={month} day={reminderToday} ready={closing.ready} busy={closing.busy} error={closing.error} canWrite={canWrite&&accounts.ready&&udhar.ready&&!accounts.busy} totals={summary} onSelect={selectMonth} onRetry={closing.retry} onApply={async(selected,action)=>{const next=await closing.apply(selected,action);selectMonth(action==="close"?selected:next.open_month);setNotice(action==="close"?t("Month closed. Select Start next month to continue with your remaining recorded balance.","ماہ بند ہو گیا۔ باقی درج شدہ بیلنس کے ساتھ جاری رکھنے کے لیے اگلا ماہ شروع کریں۔"):t("Month reopened. Your records have not changed.","ماہ دوبارہ کھل گیا۔ آپ کے اندراجات برقرار ہیں۔"));}} />
+          <MonthClosing state={closing.state} month={month} day={reminderToday} ready={closing.ready} busy={closing.busy} error={closing.error} canWrite={canWrite&&accounts.ready&&udhar.ready&&!accounts.busy} totals={summary} canDownload={ready&&accounts.ready} exportBusy={exportBusy} onDownload={downloadPdf} onSelect={selectMonth} onRetry={closing.retry} onApply={async(selected,action)=>{const next=await closing.apply(selected,action);selectMonth(action==="close"?selected:next.open_month);setNotice(action==="close"?t("Month closed. Download a PDF if you want, or select Start next month to continue.","ماہ بند ہو گیا۔ چاہیں تو پی ڈی ایف ڈاؤن لوڈ کریں، یا اگلا ماہ شروع کریں۔"):t("Month reopened. Your records have not changed.","ماہ دوبارہ کھل گیا۔ آپ کے اندراجات برقرار ہیں۔"));}} />
           <div className="ws-stats">
             <Stat title={t("Money received", "موصولہ رقم")} value={summary.income} icon={Wallet} detail={t("Income received in the selected period", "منتخب ماہ میں موصولہ آمدنی")} color="income" loading={loading} />
             <Stat title={t("Money spent", "ادا شدہ خرچ")} value={summary.expense} icon={CreditCard} detail={t("Expenses paid in the selected period", "منتخب ماہ میں ادا شدہ اخراجات")} color="expense" loading={loading} />

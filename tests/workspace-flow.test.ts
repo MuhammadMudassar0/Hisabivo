@@ -1,6 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 test('workspace connects partial payments, expected receipts, recurrence, reminders, all transaction rows, and employee salaries',async()=>{
+ const pdfApi=require('jspdf').jsPDF.API,originalPdfSave=pdfApi.save;
+ const pdfDownloads:{filename:string;content:string}[]=[];let pdfFailure=false;
+ pdfApi.save=function(filename:string){if(pdfFailure)throw new Error('Test PDF download failed');pdfDownloads.push({filename,content:this.output()});return this;};
  const {JSDOM}=require('jsdom');const dom=new JSDOM('<!doctype html><html><body></body></html>',{url:'http://localhost:3097/dashboard/?demo=1',pretendToBeVisual:true});const w=dom.window;
  for(const key of ['window','self','document','navigator','HTMLElement','HTMLInputElement','Event','MouseEvent','CustomEvent','Node','NodeFilter','KeyboardEvent','FocusEvent','HTMLSelectElement','HTMLTextAreaElement','SVGElement','HTMLButtonElement','FormData','HTMLFormElement','InputEvent','MutationObserver','Element','DocumentFragment','localStorage'])Object.defineProperty(globalThis,key,{configurable:true,value:key==='window'||key==='self'?w:w[key]});
  Object.defineProperty(globalThis,'getComputedStyle',{configurable:true,value:w.getComputedStyle.bind(w)});
@@ -108,13 +111,21 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'month');assert.equal((screen.getByLabelText('Transaction month') as HTMLInputElement).value,previousMonth);
  await nav('Dashboard');assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,true);
  await user.click(screen.getByRole('button',{name:'Close month',exact:true}));d=within(screen.getByRole('dialog'));
- assert.ok(d.getByText('Balance carried forward',{exact:true}));await user.click(d.getByRole('button',{name:'Cancel',exact:true}));
+ assert.ok(d.getByText('Balance carried forward',{exact:true}));assert.ok(d.getByText(/This is optional/));
+ pdfFailure=true;await user.click(d.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.match(d.getByRole('alert').textContent,/Test PDF download failed/));
+ assert.equal((d.getByRole('button',{name:'Confirm close month',exact:true}) as HTMLButtonElement).disabled,false);
+ pdfFailure=false;await user.click(d.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.equal(pdfDownloads.length,1));
+ assert.equal(pdfDownloads[0].filename,`hisabivo-${previousMonth}-demo.pdf`);assert.match(pdfDownloads[0].content,/Last month fuel/);assert.match(pdfDownloads[0].content,/Rs 1,200.00/);assert.equal(d.queryByRole('alert'),null);
+ await user.click(d.getByRole('button',{name:'Cancel',exact:true}));
  assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,previousMonth);assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,true);
  await user.click(screen.getByRole('button',{name:'Close month',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Confirm close month',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));
  assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,previousMonth);assert.equal(JSON.stringify(ledger().entries),beforeClose);assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balance);
  const monthKey='hisabivo.demo.months.v1:demo:demo-personal',closedState=JSON.parse(w.localStorage.getItem(monthKey));
  assert.equal(closedState.open_month,current.slice(0,7));assert.deepEqual(closedState.closed_months,[previousMonth]);assert.equal(closedState.version,1);
  assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,false);assert.equal(screen.queryByRole('button',{name:'Close month',exact:true}),null);
+ await user.click(screen.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.equal(pdfDownloads.length,2));assert.equal(pdfDownloads[1].filename,`hisabivo-${previousMonth}-demo.pdf`);assert.deepEqual(JSON.parse(w.localStorage.getItem(monthKey)),closedState);
+ pdfFailure=true;await user.click(screen.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.match(within(screen.getByRole('region',{name:'Period status'})).getByRole('alert').textContent,/Test PDF download failed/));
+ assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,false);pdfFailure=false;
  await user.click(screen.getByRole('button',{name:'Start next month',exact:true}));assert.deepEqual(JSON.parse(w.localStorage.getItem(monthKey)),closedState);
  assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,current.slice(0,7));assert.equal(JSON.stringify(ledger().entries),beforeClose);assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balance);
  await user.click(screen.getByRole('button',{name:'Last month',exact:true}));assert.ok(screen.getByRole('button',{name:'Reopen month',exact:true}));
@@ -157,6 +168,7 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  const {periodMonth,periodLabel}=require('../lib/reporting-period');const cycleMonth=periodMonth(current,25);
  await nav('Dashboard');assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,cycleMonth);
  assert.ok(screen.getByText(periodLabel(cycleMonth,25),{exact:true}));
+ await user.click(screen.getByRole('button',{name:'Close month',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.equal(pdfDownloads.length,3));assert.equal(pdfDownloads[2].filename,`hisabivo-${cycleMonth}-cycle-25-demo.pdf`);assert.match(pdfDownloads[2].content,/First purchase/);await user.click(d.getByRole('button',{name:'Cancel',exact:true}));
  cleanup();mounted=render(React.createElement(Workspace,props));
  await waitFor(()=>assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,cycleMonth));
  await nav('Settings');assert.equal((screen.getByLabelText('My month starts on') as HTMLSelectElement).value,'25');
@@ -181,5 +193,5 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
   assert.equal(google.disabled,true);await user.click(google);assert.equal(screen.queryByRole('alert'),null);
   cleanup();
  }
- }finally{cleanup();dom.window.close();}
+ }finally{if(originalPdfSave===undefined)delete pdfApi.save;else pdfApi.save=originalPdfSave;cleanup();dom.window.close();}
 });

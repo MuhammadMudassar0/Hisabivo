@@ -205,4 +205,5 @@
 .mc-review dd { margin: 0; font-size: 1rem; font-weight: 550; text-align: end; }
 .mc-review > div:last-child { margin-top: 4px; font-weight: 600; color: #235e42; }
 .mc-help { margin-top: 15px; }
+.mc-pdf-option { display: grid; justify-items: start; gap: 10px; }
 @media(max-width:900px) { .month-closing { flex-wrap: wrap; }.mc-controls { flex-shrink: 1; }.mc-controls button { white-space: normal; text-align: start; height: auto; } }
