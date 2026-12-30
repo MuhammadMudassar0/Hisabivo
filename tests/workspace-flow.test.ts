@@ -106,11 +106,19 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  await user.click(screen.getByRole('button',{name:'View all transactions',exact:true}));assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'all');assert.ok(mounted.container.querySelector('.tl-table')?.textContent?.includes('Last month fuel'));
  await nav('Dashboard');await user.click(screen.getByRole('button',{name:'Last month',exact:true}));await user.click(screen.getByRole('button',{name:'View all',exact:true}));
  assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'month');assert.equal((screen.getByLabelText('Transaction month') as HTMLInputElement).value,previousMonth);
- await nav('Dashboard');await user.click(screen.getByRole('button',{name:'Close period',exact:true}));d=within(screen.getByRole('dialog'));
- assert.ok(d.getByText('Balance carried forward',{exact:true}));await user.click(d.getByRole('button',{name:'Confirm close period',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));
+ await nav('Dashboard');assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,true);
+ await user.click(screen.getByRole('button',{name:'Close month',exact:true}));d=within(screen.getByRole('dialog'));
+ assert.ok(d.getByText('Balance carried forward',{exact:true}));await user.click(d.getByRole('button',{name:'Cancel',exact:true}));
+ assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,previousMonth);assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,true);
+ await user.click(screen.getByRole('button',{name:'Close month',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Confirm close month',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));
+ assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,previousMonth);assert.equal(JSON.stringify(ledger().entries),beforeClose);assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balance);
+ const monthKey='hisabivo.demo.months.v1:demo:demo-personal',closedState=JSON.parse(w.localStorage.getItem(monthKey));
+ assert.equal(closedState.open_month,current.slice(0,7));assert.deepEqual(closedState.closed_months,[previousMonth]);assert.equal(closedState.version,1);
+ assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,false);assert.equal(screen.queryByRole('button',{name:'Close month',exact:true}),null);
+ await user.click(screen.getByRole('button',{name:'Start next month',exact:true}));assert.deepEqual(JSON.parse(w.localStorage.getItem(monthKey)),closedState);
  assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,current.slice(0,7));assert.equal(JSON.stringify(ledger().entries),beforeClose);assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balance);
- await user.click(screen.getByRole('button',{name:'Last month',exact:true}));assert.ok(screen.getByRole('button',{name:'Reopen period',exact:true}));
- await user.click(screen.getByRole('button',{name:'Reopen period',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Reopen period',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.ok(screen.getByRole('button',{name:'Close period',exact:true}));
+ await user.click(screen.getByRole('button',{name:'Last month',exact:true}));assert.ok(screen.getByRole('button',{name:'Reopen month',exact:true}));
+ await user.click(screen.getByRole('button',{name:'Reopen month',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Reopen month',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.ok(screen.getByRole('button',{name:'Close month',exact:true}));assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,true);
  cleanup();mounted=render(React.createElement(Workspace,props));await waitFor(()=>assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,previousMonth));assert.equal(JSON.stringify(ledger().entries),beforeClose);
  // New users can complete both setup tasks without creating a separate setup state.
  cleanup();w.localStorage.clear();
@@ -159,6 +167,7 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  await nav('Dashboard');
  // Read-only users can inspect details while financial changes remain disabled.
  cleanup();mounted=render(React.createElement(Workspace,{...props,readOnly:true}));
+ await waitFor(()=>assert.ok(screen.getByRole('button',{name:'Close month',exact:true})));assert.equal((screen.getByRole('button',{name:'Close month',exact:true}) as HTMLButtonElement).disabled,true);
  await user.click((await screen.findAllByRole('button',{name:'View details for First purchase',exact:true}))[0]);d=within(screen.getByRole('dialog'));
  assert.equal((d.getByRole('button',{name:'Edit First purchase',exact:true}) as HTMLButtonElement).disabled,true);
  assert.equal((d.getByRole('button',{name:'Delete First purchase',exact:true}) as HTMLButtonElement).disabled,true);
