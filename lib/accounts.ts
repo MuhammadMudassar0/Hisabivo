@@ -113,3 +113,10 @@ export function accountBalanceSummary(accounts:Account[],movements:CashMovement[
     cashAccounts:started.filter(account=>account.kind==='cash').length,bankAccounts:started.filter(account=>account.kind==='bank').length,walletAccounts:started.filter(account=>account.kind==='easypaisa'||account.kind==='jazzcash').length,
     archivedAccounts:started.filter(account=>account.archived).length,unassignedCount};
 }
+
+/** Monthly dashboard activity starts at zero; saved account balances stay intact. */
+export function accountMonthlyBalanceSummary(accounts:Account[],movements:CashMovement[],start:string,end:string){
+  if(!validDate(start)||!validDate(end)||end<start)throw new Error("Choose a valid account reporting period.");
+  const monthlyAccounts=accounts.map(account=>({...account,opening_balance_paisa:account.opening_date<start?0:account.opening_balance_paisa}));
+  return accountBalanceSummary(monthlyAccounts,movements.filter(movement=>movement.date>=start&&movement.date<=end),end);
+}

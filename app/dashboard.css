@@ -197,7 +197,7 @@
 .mc-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 9px; background: #edf4ef; color: #3a7050; }
 .mc-status strong { display: block; font-size: .9375rem; font-weight: 600; color: #33513f; }
 .mc-status p, .mc-help { margin: 5px 0 0; color: #617365; font-size: .875rem; line-height: 1.7; }
-.mc-controls { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+.mc-controls { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 1; }
 .mc-controls button { min-height: 44px; }
 .mc-review { margin: 0; }
 .mc-review > div { display: flex; justify-content: space-between; gap: 18px; padding: 12px 0; border-bottom: 1px solid #e2ebe5; }
@@ -206,4 +206,8 @@
 .mc-review > div:last-child { margin-top: 4px; font-weight: 600; color: #235e42; }
 .mc-help { margin-top: 15px; }
 .mc-pdf-option { display: grid; justify-items: start; gap: 10px; }
+.mc-history-list { display: grid; gap: 12px; padding: 0; margin: 16px 0; list-style: none; max-height: 50vh; overflow-y: auto; }
+.mc-history-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px; border: 1px solid #dbe6df; border-radius: 10px; }
+.mc-history-list strong, .mc-history-list span { display: block; }
+.mc-history-list span { margin-top: 4px; color: #617365; font-size: .875rem; }
 @media(max-width:900px) { .month-closing { flex-wrap: wrap; }.mc-controls { flex-shrink: 1; }.mc-controls button { white-space: normal; text-align: start; height: auto; } }

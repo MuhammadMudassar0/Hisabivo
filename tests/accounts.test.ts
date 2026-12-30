@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountBalances, accountBalanceSummary, accountCashMovements, accountPeriodSummary, sameTransfer, totalRecordedCash, UNASSIGNED_ACCOUNT, validateAccount, validateTransfer, type Account, type AccountLoan, type AccountLoanPayment, type AccountTransaction, type AccountTransfer } from "../lib/accounts";
+import { accountBalances, accountBalanceSummary, accountCashMovements, accountMonthlyBalanceSummary, accountPeriodSummary, sameTransfer, totalRecordedCash, UNASSIGNED_ACCOUNT, validateAccount, validateTransfer, type Account, type AccountLoan, type AccountLoanPayment, type AccountTransaction, type AccountTransfer } from "../lib/accounts";
 import { buildCashForecast } from "../lib/forecast";
+import { periodRange } from "../lib/reporting-period";
 import type { Occurrence, Schedule } from "../lib/planning";
 
 const cash: Account = { id: "cash",user_id:"owner",name:"Everyday cash",kind:"cash",opening_balance_paisa:100000,opening_date:"2026-10-01",archived:false,created_at:"2026-10-01T12:00:00Z" };
@@ -10,6 +11,32 @@ const entry=(id:string,type:"income"|"expense",amount:number,date="2026-11-27",a
 const loan=(id:string,direction:"given"|"taken",amount:number,date="2026-11-01",account_id:string|null=null,due_date:string|null="2026-11-30"):AccountLoan=>({id,direction,amount_paisa:amount,date,account_id,due_date,person:id,payment_method:"Cash",notes:"",created_at:`${date}T12:00:00Z`});
 const transfer:AccountTransfer={id:"t",request_id:"t",from_account_id:"cash",to_account_id:"bank",amount_paisa:15000,date:"2026-11-27",notes:"ATM",created_at:"2026-11-27T12:00:00Z"};
 const installment=(id:string,amount:number,account_id:string|null,date="2026-11-27")=>({id,expense_id:"bill",amount_paisa:amount,account_id,date,payment_method:"Cash" as const,notes:"",created_at:`${date}T12:00:00Z`});
+
+test("a fresh month's dashboard starts at zero while account balances and history remain intact",()=>{
+ const accounts=[cash,bank];
+ const movements=accountCashMovements([entry("salary","income",1000000,"2026-11-27","cash"),entry("bill","expense",200000,"2026-11-28","bank")]);
+ const before=JSON.stringify({accounts,movements});
+ const december=accountMonthlyBalanceSummary(accounts,movements,"2026-12-01","2026-12-31");
+ assert.deepEqual([december.total,december.cash,december.bank,december.wallets,december.unassigned],[0,0,0,0,0]);
+ assert.equal(totalRecordedCash(accounts,movements,"2026-12-31"),1400000);
+ assert.equal(accountMonthlyBalanceSummary(accounts,movements,"2026-11-01","2026-11-30").total,1300000);
+ assert.equal(JSON.stringify({accounts,movements}),before);
+});
+test("monthly balances include current installments, loan repayments, transfers and new accounts once",()=>{
+ const wallet:Account={...cash,id:"wallet",kind:"easypaisa",opening_date:"2026-12-10",opening_balance_paisa:20000};
+ const bill={...entry("bill","expense",100000,"2026-11-27","cash"),payment_tracking:true,payments:[installment("old",25000,"cash"),installment("current",3000,"bank","2026-12-11")]};
+ const movements=accountCashMovements([entry("old","income",20000,"2026-11-27","cash"),bill,entry("income","income",10000,"2026-12-11","cash"),entry("unassigned","income",2000,"2026-12-12"),{...entry("deleted","income",9999,"2026-12-12"),deleted_at:"2026-12-13"},entry("future","income",1000,"2027-01-01")],[loan("given","given",6000,"2026-11-27","cash")],[{id:"repaid",loan_id:"given",amount_paisa:1000,account_id:"cash",date:"2026-12-11",payment_method:"Cash",notes:"",created_at:"2026-12-11"}],[{...transfer,date:"2026-12-11",amount_paisa:1500}]);
+ const summary=accountMonthlyBalanceSummary([cash,bank,wallet],movements,"2026-12-01","2026-12-31");
+ assert.deepEqual([summary.cash,summary.bank,summary.wallets,summary.unassigned,summary.total],[9500,-1500,20000,2000,30000]);
+ assert.equal(summary.total,accountPeriodSummary([cash,bank,wallet],movements,"2026-12-01","2026-12-31").closing-accountPeriodSummary([cash,bank,wallet],movements,"2026-12-01","2026-12-31").opening);
+});
+test("fresh monthly balances respect custom spending cycles and reject invalid ranges",()=>{
+ const movements=accountCashMovements([entry("before","income",999,"2026-11-24"),entry("first","income",10000,"2026-11-25"),entry("last","expense",2000,"2026-12-24"),entry("after","income",333,"2026-12-25")]);
+ const range=periodRange("2026-11",25);
+ assert.equal(accountMonthlyBalanceSummary([],movements,range.start,range.end).total,8000);
+ assert.throws(()=>accountMonthlyBalanceSummary([],movements,"2026-13-01","2026-13-31"),/valid/);
+ assert.throws(()=>accountMonthlyBalanceSummary([],movements,range.end,range.start),/valid/);
+});
 
 test("per-account cash includes actual installments/Udhar and conserves transfers",()=>{
  const bill={...entry("bill","expense",100000,"2026-11-27","cash"),payment_tracking:true,payments:[installment("p1",25000,"cash"),installment("p2",35000,"bank"),{...installment("credit",10000,null),advance_id:"advance"}]};

@@ -33,6 +33,7 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  const navigation=within(screen.getByRole('navigation',{name:'Workspace navigation'}));
  assert.equal(navigation.queryByRole('button',{name:'Cash forecast',exact:true}),null);
  assert.equal(navigation.getByRole('button',{name:'More',exact:true}).getAttribute('aria-expanded'),'false');
+ await user.click(screen.getByRole('button',{name:'Month history',exact:true}));const emptyHistory=within(screen.getByRole('dialog'));assert.ok(emptyHistory.getByText(/No closed months yet/));await user.click(emptyHistory.getByRole('button',{name:'Back to open month',exact:true}));
  const urgent=within(await screen.findByRole('region',{name:/^Needs attention/}));
  assert.ok(urgent.getByText('QA School fee',{exact:true}));assert.ok(urgent.getByText('QA Ali',{exact:true}));
  assert.equal(mounted.container.querySelector('.dashboard-overview')!.children[1].classList.contains('dashboard-urgent'),true);
@@ -43,13 +44,14 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  assert.equal(mounted.container.querySelector('.oc-dashboard'),null);
  const comingUp=within(screen.getByRole('region',{name:'Coming up'}));
  assert.equal(comingUp.queryByText('QA School fee',{exact:true}),null);assert.equal(comingUp.queryByText('QA Ali',{exact:true}),null);
- // Historical monthly totals must never change today's balance.
+ // The dashboard balance follows the selected month, while Accounts retains total balances.
  const balanceBefore=mounted.container.querySelector('.mb-total strong')?.textContent;
  await user.click(screen.getByRole('button',{name:'Previous month',exact:true}));
  assert.equal(mounted.container.querySelector('.ws-stat-income>strong')?.textContent,'Rs 0');
- assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balanceBefore);
+ assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,'Rs 0.00');
  await user.click(screen.getByRole('button',{name:'Next month',exact:true}));
- const balancePanel=within(screen.getByRole('region',{name:'Current money balances'}));await user.click(balancePanel.getByText('Balance details',{exact:true}));await waitFor(()=>assert.equal(balancePanel.getAllByText('Rs 94,000.00',{exact:true}).length,2));assert.ok(balancePanel.getByText('Unassigned balance',{exact:true}));assert.equal(balancePanel.getAllByText('Not set up',{exact:true}).length,3);
+ assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balanceBefore);
+ const balancePanel=within(screen.getByRole('region',{name:'Monthly money balances'}));await user.click(balancePanel.getByText('Balance details',{exact:true}));await waitFor(()=>assert.equal(balancePanel.getAllByText('Rs 94,000.00',{exact:true}).length,2));assert.ok(balancePanel.getByText('Unassigned balance',{exact:true}));assert.equal(balancePanel.getAllByText('Not set up',{exact:true}).length,3);
  await nav('Transactions');
  const pkDay=require('../lib/transaction-filters').pakistanToday();
  const daily=within(screen.getByRole('region',{name:"Today's spending"}));assert.ok(daily.getByText(pkDay===current?'Rs 2,500':'Rs 0',{exact:true}));
@@ -111,7 +113,7 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  assert.equal((screen.getByLabelText('Transaction date range') as HTMLSelectElement).value,'month');assert.equal((screen.getByLabelText('Transaction month') as HTMLInputElement).value,previousMonth);
  await nav('Dashboard');assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,true);
  await user.click(screen.getByRole('button',{name:'Close month',exact:true}));d=within(screen.getByRole('dialog'));
- assert.ok(d.getByText('Balance carried forward',{exact:true}));assert.ok(d.getByText(/This is optional/));
+ assert.ok(d.getByText('Closing recorded balance',{exact:true}));assert.ok(d.getByText(/This is optional/));
  pdfFailure=true;await user.click(d.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.match(d.getByRole('alert').textContent,/Test PDF download failed/));
  assert.equal((d.getByRole('button',{name:'Confirm close month',exact:true}) as HTMLButtonElement).disabled,false);
  pdfFailure=false;await user.click(d.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.equal(pdfDownloads.length,1));
@@ -127,7 +129,16 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  pdfFailure=true;await user.click(screen.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.match(within(screen.getByRole('region',{name:'Period status'})).getByRole('alert').textContent,/Test PDF download failed/));
  assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,false);pdfFailure=false;
  await user.click(screen.getByRole('button',{name:'Start next month',exact:true}));assert.deepEqual(JSON.parse(w.localStorage.getItem(monthKey)),closedState);
- assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,current.slice(0,7));assert.equal(JSON.stringify(ledger().entries),beforeClose);assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balance);
+ assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,current.slice(0,7));assert.equal(JSON.stringify(ledger().entries),beforeClose);assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,'Rs 0.00');
+ assert.equal(mounted.container.querySelector('.ws-stat-income>strong')?.textContent,'Rs 0');assert.equal(mounted.container.querySelector('.ws-stat-expense>strong')?.textContent,'Rs 0');assert.equal(mounted.container.querySelector('.ws-stat-net>strong')?.textContent,'Rs 0');assert.equal(mounted.container.querySelector('.tl-table'),null);
+ await user.click(screen.getByRole('button',{name:'Month history',exact:true}));d=within(screen.getByRole('dialog'));assert.equal(d.getAllByRole('listitem').length,1);
+ await user.click(d.getByRole('button',{name:`View ${require('../lib/reporting-period').periodLabel(previousMonth)}`,exact:true}));
+ assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,previousMonth);assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balance);assert.equal(mounted.container.querySelector('.ws-stat-expense>strong')?.textContent,'Rs 1,200');assert.match(mounted.container.querySelector('.tl-table')?.textContent||'',/Last month fuel/);
+ await user.click(screen.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.equal(pdfDownloads.length,3));assert.equal(pdfDownloads[2].filename,`hisabivo-${previousMonth}-demo.pdf`);assert.match(pdfDownloads[2].content,/Last month fuel/);
+ await user.click(screen.getByRole('button',{name:'Start next month',exact:true}));
+ await nav('Accounts');await waitFor(()=>assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,balance));await nav('Dashboard');assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,'Rs 0.00');
+ cleanup();mounted=render(React.createElement(Workspace,props));await waitFor(()=>assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,current.slice(0,7)));assert.equal(mounted.container.querySelector('.mb-total strong')?.textContent,'Rs 0.00');
+ await user.click(screen.getByRole('button',{name:'Month history',exact:true}));d=within(screen.getByRole('dialog'));assert.ok(d.getByRole('button',{name:`View ${require('../lib/reporting-period').periodLabel(previousMonth)}`,exact:true}));await user.click(d.getByRole('button',{name:'Back to open month',exact:true}));assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,current.slice(0,7));
  await user.click(screen.getByRole('button',{name:'Last month',exact:true}));assert.ok(screen.getByRole('button',{name:'Reopen month',exact:true}));
  await user.click(screen.getByRole('button',{name:'Reopen month',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Reopen month',exact:true}));await waitFor(()=>assert.equal(screen.queryByRole('dialog'),null));assert.ok(screen.getByRole('button',{name:'Close month',exact:true}));assert.equal((screen.getByRole('button',{name:'Start next month',exact:true}) as HTMLButtonElement).disabled,true);
  cleanup();mounted=render(React.createElement(Workspace,props));await waitFor(()=>assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,previousMonth));assert.equal(JSON.stringify(ledger().entries),beforeClose);
@@ -167,8 +178,8 @@ test('workspace connects partial payments, expected receipts, recurrence, remind
  assert.ok(screen.getByRole('region',{name:'Monthly summary'}));assert.ok(screen.getByRole('button',{name:'Change payday',exact:true}));
  const {periodMonth,periodLabel}=require('../lib/reporting-period');const cycleMonth=periodMonth(current,25);
  await nav('Dashboard');assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,cycleMonth);
- assert.ok(screen.getByText(periodLabel(cycleMonth,25),{exact:true}));
- await user.click(screen.getByRole('button',{name:'Close month',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.equal(pdfDownloads.length,3));assert.equal(pdfDownloads[2].filename,`hisabivo-${cycleMonth}-cycle-25-demo.pdf`);assert.match(pdfDownloads[2].content,/First purchase/);await user.click(d.getByRole('button',{name:'Cancel',exact:true}));
+ assert.ok(screen.getAllByText(periodLabel(cycleMonth,25),{exact:true}).length>0);
+ await user.click(screen.getByRole('button',{name:'Close month',exact:true}));d=within(screen.getByRole('dialog'));await user.click(d.getByRole('button',{name:'Download PDF',exact:true}));await waitFor(()=>assert.equal(pdfDownloads.length,4));assert.equal(pdfDownloads[3].filename,`hisabivo-${cycleMonth}-cycle-25-demo.pdf`);assert.match(pdfDownloads[3].content,/First purchase/);await user.click(d.getByRole('button',{name:'Cancel',exact:true}));
  cleanup();mounted=render(React.createElement(Workspace,props));
  await waitFor(()=>assert.equal((screen.getByLabelText('Choose reporting month') as HTMLInputElement).value,cycleMonth));
  await nav('Settings');assert.equal((screen.getByLabelText('My month starts on') as HTMLSelectElement).value,'25');
